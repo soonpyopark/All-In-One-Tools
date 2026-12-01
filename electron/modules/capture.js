@@ -36,6 +36,11 @@ let armed = null;
 let hotkeyError = '';
 /** 단축키 사용 여부. 기본은 켜짐이며, 사용자가 끄면 다음 실행에도 꺼진 채로 둡니다. */
 let hotkeysEnabled = true;
+/**
+ * 「매크로 & 화면 캡처」메뉴가 열려 있을 때만 전역 단축키를 등록합니다.
+ * 다른 메뉴에서는 시작 단축키가 동작하지 않습니다.
+ */
+let pageActive = false;
 
 const HOTKEY_FILE = 'macroHotkey.json';
 
@@ -54,9 +59,10 @@ function saveHotkeySetting(setting) {
   }
 }
 
-function disarm() {
+/** 등록된 전역 단축키만 해제합니다. (사용 여부 설정은 그대로) */
+function unregisterArmed() {
   if (!armed) return;
-  for (const key of new Set([armed.startKey, armed.stopKey])) {
+  for (const key of new Set([armed.startKey, armed.stopKey].filter(Boolean))) {
     try {
       globalShortcut.unregister(key);
     } catch {
@@ -64,6 +70,45 @@ function disarm() {
     }
   }
   armed = null;
+}
+
+function disarm() {
+  unregisterArmed();
+}
+
+/**
+ * 캡처 메뉴 활성/비활성에 맞춰 단축키를 걸거나 풉니다.
+ * 메뉴를 떠난 뒤에도 매크로가 돌고 있으면 중지 키만 남겨 둡니다.
+ * @param {boolean} active
+ */
+function setPageActive(active) {
+  pageActive = Boolean(active);
+  if (!pageActive) {
+    if (isRunning() && armed) {
+      const { presetId, startKey, stopKey } = armed;
+      if (startKey && startKey !== stopKey) {
+        try {
+          globalShortcut.unregister(startKey);
+        } catch {
+          // ignore
+        }
+        armed = { presetId, startKey: '', stopKey };
+      }
+      // 시작=중지 같은 키면 실행 중 토글(중지)용으로 유지
+    } else {
+      unregisterArmed();
+    }
+    return;
+  }
+  if (!hotkeysEnabled) return;
+  const setting = loadHotkeySetting();
+  const preset = getPreset(setting.presetId) ?? listPresets()[0];
+  if (!preset) return;
+  try {
+    arm(preset);
+  } catch (err) {
+    hotkeyError = err instanceof Error ? err.message : String(err);
+  }
 }
 
 /** @param {string} presetId */
@@ -80,15 +125,16 @@ async function startFromHotkey(presetId) {
 
 /** @param {import('../capture/presets.js').MacroPreset} preset */
 function arm(preset) {
-  disarm();
+  unregisterArmed();
   hotkeyError = '';
   const { startKey, stopKey } = preset;
   const onStart = () => {
     if (isRunning()) {
-      // 시작/중지에 같은 키를 쓰면 토글로 동작합니다.
+      // 시작/중지에 같은 키를 쓰면 토글로 동작합니다. (메뉴를 나간 뒤에도 중지는 가능)
       if (startKey === stopKey) stopMacro();
       return;
     }
+    if (!pageActive) return;
     void startFromHotkey(preset.id);
   };
   if (!globalShortcut.register(startKey, onStart)) {
@@ -243,35 +289,46 @@ export function register() {
     run: getRunStatus(),
     armed: armed ? { ...armed } : null,
     enabled: hotkeysEnabled,
+    pageActive,
     hotkeyError,
   }));
 
-  /** 프리셋의 시작/중지 단축키를 켭니다. (앱이 다른 창 뒤에 있어도 동작) */
+  /**
+   * 「매크로 & 화면 캡처」화면이 보일 때만 전역 단축키를 겁니다.
+   * 다른 메뉴로 나가면 시작 단축키는 해제됩니다.
+   */
+  defineApi('capture.hotkeys.setPageActive', (body) => {
+    setPageActive(body?.active === true);
+    return {
+      armed: armed ? { ...armed } : null,
+      enabled: hotkeysEnabled,
+      pageActive,
+      hotkeyError,
+    };
+  });
+
+  /** 프리셋의 시작/중지 단축키를 켭니다. (이 메뉴가 열려 있을 때, 다른 창 뒤에서도 동작) */
   defineApi('capture.hotkeys.arm', (body) => {
     const preset = getPreset(String(body?.presetId ?? ''));
     if (!preset) throw new ApiError('프리셋을 찾을 수 없습니다. 먼저 저장해 주세요.', 404);
-    arm(preset);
     hotkeysEnabled = true;
     saveHotkeySetting({ enabled: true, presetId: preset.id });
-    return { armed: { ...armed } };
+    if (pageActive) arm(preset);
+    else unregisterArmed();
+    return { armed: armed ? { ...armed } : null, enabled: hotkeysEnabled, pageActive };
   });
 
   defineApi('capture.hotkeys.disarm', () => {
-    const presetId = armed?.presetId ?? '';
+    const presetId = armed?.presetId ?? loadHotkeySetting().presetId;
     disarm();
     hotkeysEnabled = false;
     saveHotkeySetting({ enabled: false, presetId });
-    return { armed: null };
+    return { armed: null, enabled: false, pageActive };
   });
 
-  // 단축키는 기본 켜짐: 앱이 시작되면 마지막으로 쓴(없으면 첫 번째) 프리셋의 단축키를 바로 등록합니다.
+  // 사용 여부만 복원합니다. 실제 등록은 캡처 메뉴가 열릴 때(setPageActive) 합니다.
   try {
-    const setting = loadHotkeySetting();
-    hotkeysEnabled = setting.enabled;
-    if (hotkeysEnabled) {
-      const preset = getPreset(setting.presetId) ?? listPresets()[0];
-      if (preset) arm(preset);
-    }
+    hotkeysEnabled = loadHotkeySetting().enabled;
   } catch (err) {
     hotkeyError = err instanceof Error ? err.message : String(err);
   }

@@ -333,6 +333,21 @@ export default function CapturePage({ featureId } = {}) {
     return () => window.clearTimeout(timer);
   }, [snapDir, snapDirLoaded]);
 
+  // 이 메뉴가 열려 있을 때만 전역 단축키를 걸고, 나가면 풉니다.
+  useEffect(() => {
+    let alive = true;
+    void api('capture.hotkeys.setPageActive', { active: true })
+      .then(() => api('capture.macro.status'))
+      .then((res) => {
+        if (alive) setStatus(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      void api('capture.hotkeys.setPageActive', { active: false }).catch(() => undefined);
+    };
+  }, []);
+
   // 실행 상태 (단축키로 시작/중지해도 반영되도록 계속 확인)
   useEffect(() => {
     let alive = true;
@@ -753,8 +768,8 @@ export default function CapturePage({ featureId } = {}) {
             <div className="mt-3 border-t border-slate-100 pt-1">
               <ToggleRow
                 label="단축키로 실행/중지"
-                hint={`켜 두면 다른 프로그램을 쓰는 중에도 ${draft.startKey} 로 시작, ${draft.stopKey} 로 중지합니다. 기본으로 켜져 있고, 끄면 다음 실행에도 꺼진 채로 둡니다.`}
-                checked={isArmed}
+                hint={`이 메뉴가 열려 있을 때만 동작합니다. 켜 두면 ${draft.startKey} 로 시작, ${draft.stopKey} 로 중지합니다(다른 창 뒤에서도). 끄면 다음에도 꺼진 채로 둡니다. 매크로 실행 중 다른 메뉴로 나가면 중지 키만 남습니다.`}
+                checked={Boolean(draft && status.enabled && (isArmed || (!status.armed && status.pageActive)))}
                 disabled={running}
                 onChange={(on) => void toggleArm(on)}
               />
