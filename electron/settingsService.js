@@ -31,7 +31,7 @@ function defaultSettings() {
     version: 1,
     accentColor: DEFAULT_ACCENT_COLOR,
     startupUpdateCheck: true,
-    closeToTray: true,
+    closeToTray: false,
     floatingLauncherOnStart: true,
     ffmpegDir: '',
     exportDir: '',
@@ -74,8 +74,8 @@ function normalizeSettings(raw) {
     version: 1,
     accentColor: normalizeAccentColor(src.accentColor, base.accentColor),
     startupUpdateCheck: src.startupUpdateCheck !== false,
-    // 기본값 켜짐. 사용자가 끄기 전에는 닫을 때 트레이로 보냅니다.
-    closeToTray: src.closeToTray !== false,
+    // 저장된 선택만 유지하고, 새 설정에서는 닫을 때 트레이로 보내지 않습니다.
+    closeToTray: typeof src.closeToTray === 'boolean' ? src.closeToTray : base.closeToTray,
     // 기본값 켜짐. 사용자가 끄기 전에는 시작 시 플로팅을 엽니다.
     floatingLauncherOnStart: src.floatingLauncherOnStart !== false,
     ffmpegDir: typeof src.ffmpegDir === 'string' ? src.ffmpegDir.trim() : base.ffmpegDir,

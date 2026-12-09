@@ -35,6 +35,14 @@ contextBridge.exposeInMainWorld('floatingLauncher', {
   setHideHelp: (hide) => ipcRenderer.send('floating-launcher:set-hide-help', Boolean(hide)),
   /** DOM 변경 후 창 크기 재측정 */
   requestResize: () => ipcRenderer.send('floating-launcher:resize'),
+  /**
+   * 투명 영역 클릭 통과.
+   * 바가 아닌 곳은 ignore=true + forward 로 바탕화면 클릭이 되게 합니다.
+   * @param {boolean} ignore
+   * @param {{ forward?: boolean }} [options]
+   */
+  setIgnoreMouseEvents: (ignore, options) =>
+    ipcRenderer.send('floating-launcher:ignore-mouse', Boolean(ignore), options ?? {}),
   /** 탐색기에서 끌어다 놓은 File 의 실제 경로 */
   getPathForFile: (file) => {
     try {

@@ -33,6 +33,11 @@
         align-items: flex-end;
         justify-content: flex-start;
         padding: 10px 14px 16px;
+        transition: padding 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      /* 접힘: 창·투명 여백을 줄여 클릭 통과 영역도 최소화 */
+      body.is-collapsed {
+        padding: 6px 8px 8px;
       }
       #bar {
         display: inline-flex;
@@ -759,6 +764,7 @@
       function applyCollapsedUi() {
         const collapsed = Boolean(settings.collapsed);
         bar.classList.toggle('collapsed', collapsed);
+        document.body.classList.toggle('is-collapsed', collapsed);
         handle.title = collapsed
           ? '클릭하여 펼치기 · 끌어서 이동'
           : '클릭하여 접기 · 끌어서 이동';
@@ -767,6 +773,18 @@
           collapsed ? '클릭하여 펼치기 또는 끌어서 이동' : '클릭하여 접기 또는 끌어서 이동',
         );
         handle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      }
+
+      /** 바 밖 투명 픽셀은 클릭이 바탕화면으로 통과되게 합니다. */
+      let pointerInsideBar = false;
+      let windowDragging = false;
+      function syncMousePassThrough() {
+        if (typeof bridge.setIgnoreMouseEvents !== 'function') return;
+        if (windowDragging || pointerInsideBar) {
+          bridge.setIgnoreMouseEvents(false);
+        } else {
+          bridge.setIgnoreMouseEvents(true, { forward: true });
+        }
       }
 
       function applyHelpUi() {
@@ -1037,6 +1055,8 @@
         drag = { x: event.screenX, y: event.screenY };
         windowDragMoved = false;
         dragFromHandle = Boolean(event.target instanceof Element && event.target.closest('#handle'));
+        windowDragging = true;
+        syncMousePassThrough();
         bar.classList.add('dragging-window');
         bar.setPointerCapture(event.pointerId);
       });
@@ -1057,8 +1077,10 @@
         drag = null;
         dragFromHandle = false;
         windowDragMoved = false;
+        windowDragging = false;
         bar.classList.remove('dragging-window');
         bridge.moveEnd();
+        syncMousePassThrough();
         // 핸들을 클릭만 했을 때 접기/펼치기 (드래그와 구분)
         if (fromHandle && !moved && event?.type === 'pointerup') {
           toggleCollapsed();
@@ -1067,8 +1089,18 @@
       bar.addEventListener('pointerup', endWindowDrag);
       bar.addEventListener('pointercancel', endWindowDrag);
 
-      bar.addEventListener('mouseenter', () => applyHover(true));
-      bar.addEventListener('mouseleave', () => applyHover(false));
+      bar.addEventListener('mouseenter', () => {
+        pointerInsideBar = true;
+        syncMousePassThrough();
+        applyHover(true);
+      });
+      bar.addEventListener('mouseleave', () => {
+        pointerInsideBar = false;
+        syncMousePassThrough();
+        applyHover(false);
+      });
+      // 시작 시 바 밖은 클릭 통과
+      syncMousePassThrough();
       bar.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         const target = event.target instanceof Element ? event.target.closest('.item:not(.slot)') : null;

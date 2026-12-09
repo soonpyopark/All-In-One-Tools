@@ -156,6 +156,10 @@ export async function setFloatingCollapsed(collapsed) {
   setTimeout(
     () => {
       resizeToContent(listLauncherItems().length, { animate: true });
+      // 애니 후 실측으로 한 번 더 조여, 접힌 뒤에도 옛 크기의 투명 창이 남지 않게 합니다.
+      setTimeout(() => {
+        resizeToContent(listLauncherItems().length, { animate: false });
+      }, COLLAPSE_ANIM_MS + 40);
     },
     collapsed ? 150 : 80,
   );
@@ -575,6 +579,17 @@ function bindIpcOnce() {
     if (!isFloatingLauncherSender(event)) return;
     resizeToContent(listLauncherItems().length);
   });
+
+  /**
+   * 투명 픽셀이 클릭을 가로채지 않도록 합니다.
+   * 렌더러가 바(핸들) 위에 있을 때만 ignore=false 로 바꿉니다.
+   */
+  ipcMain.on('floating-launcher:ignore-mouse', (event, ignore, options) => {
+    if (!isFloatingLauncherSender(event)) return;
+    if (!floatWin || floatWin.isDestroyed()) return;
+    const forward = Boolean(options && options.forward);
+    floatWin.setIgnoreMouseEvents(Boolean(ignore), forward ? { forward: true } : {});
+  });
 }
 
 export function showFloatingLauncher() {
@@ -668,6 +683,8 @@ export function showFloatingLauncher() {
         suppressPositionPersist = false;
       }, 300);
     }
+    // 투명 영역은 클릭 통과 — 바가 마우스를 받을 때만 끕니다 (접힌 뒤 옛 영역 클릭 막힘 방지)
+    floatWin.setIgnoreMouseEvents(true, { forward: true });
     floatWin.show();
   });
 
