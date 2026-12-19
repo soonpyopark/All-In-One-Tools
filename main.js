@@ -182,6 +182,13 @@ async function boot() {
     }
   }
 
+  // USB 카메라 블랙박스: 설정 시 앱 시작 후 자동 녹화 (Windows)
+  if (process.platform === 'win32') {
+    void import('./electron/services/dashcamRecorder.js')
+      .then((mod) => mod.maybeAutoStartDashcam())
+      .catch((error) => console.error('[dashcam] auto-start failed:', error));
+  }
+
   app.on('activate', () => {
     showMainWindow();
   });

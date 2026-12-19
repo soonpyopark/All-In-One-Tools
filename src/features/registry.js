@@ -18,6 +18,7 @@
  */
 import AdjustPage from './adjust/AdjustPage.jsx';
 import CapturePage from './capture/CapturePage.jsx';
+import DashcamPage from './dashcam/DashcamPage.jsx';
 import CleanupPage from './cleanup/CleanupPage.jsx';
 import PdfDedupPage from './cleanup/PdfDedupPage.jsx';
 import ClockPage from './clock/ClockPage.jsx';
@@ -155,11 +156,21 @@ export const FEATURES = [
   },
   {
     id: 'adjust',
-    label: '피치 & 볼륨 조절',
+    label: '피치, 볼륨 조절 & MR 제작',
     icon: '🎛️',
-    description: '영상·음원의 피치(음높이)와 볼륨을 조절합니다.',
+    description: '영상·음원의 피치·볼륨 조절과 MR(보컬 제거) 제작을 합니다.',
     color: ['#b79cff', '#7d58df'],
     component: AdjustPage,
+  },
+  {
+    id: 'dashcam',
+    label: 'USB 카메라 녹화',
+    icon: '📹',
+    description:
+      'USB 웹캠·마이크로 블랙박스처럼 구간 분할 녹화합니다. 용량 한도 초과 시 오래된 파일부터 삭제합니다. (Windows)',
+    color: ['#fb7185', '#e11d48'],
+    platforms: ['win32'],
+    component: DashcamPage,
   },
   {
     id: 'date-calc',

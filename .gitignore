@@ -19,3 +19,7 @@ Thumbs.db
 ocr/models/*.onnx
 ocr/models/*.yml
 ocr/models/*.part
+
+# MR ONNX 모델 (npm run prepare:mr 로 받음)
+mr/models/*.onnx
+mr/models/*.part

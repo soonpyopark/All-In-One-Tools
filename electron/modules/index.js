@@ -9,6 +9,7 @@ import * as capture from './capture.js';
 import * as cleanup from './cleanup.js';
 import * as clock from './clock.js';
 import * as convert from './convert.js';
+import * as dashcam from './dashcam.js';
 import * as excelCompare from './excelCompare.js';
 import * as excelMerge from './excelMerge.js';
 import * as files from './files.js';
@@ -36,6 +37,7 @@ const MODULES = [
   excelMerge,
   windowsSystem,
   hwpMerge,
+  dashcam,
 ];
 
 export function registerModules() {

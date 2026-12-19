@@ -17,6 +17,13 @@ import {
   volumePercentLabel,
 } from '../../../shared/pitchVolume.js';
 import {
+  ADJUST_MODES,
+  TRACK_TYPES,
+  MR_ENGINES,
+  MR_MODEL_TYPES,
+  normalizeMrOptions,
+} from '../../../shared/mrConstants.js';
+import {
   Badge,
   Field,
   LoadError,
@@ -63,8 +70,15 @@ export default function AdjustPage({ featureId } = {}) {
     reload: reloadExportInfo,
   } = useLoad(() => api('convert.exportDir'));
 
+  // MR 모드 상태
+  const [adjustMode, setAdjustMode] = useState(ADJUST_MODES.PITCH_VOLUME);
+
   const converter = useMemo(
     () => (data?.converters ?? []).find((c) => c.id === CONVERTER_ID) ?? null,
+    [data],
+  );
+  const mrConverter = useMemo(
+    () => (data?.converters ?? []).find((c) => c.id === 'separate-vocals') ?? null,
     [data],
   );
 
@@ -81,10 +95,22 @@ export default function AdjustPage({ featureId } = {}) {
   const [stopping, setStopping] = useState(false);
   const [includeSub, setIncludeSub] = useState(false);
 
+  // MR 옵션
+  const [mrEngine, setMrEngine] = useState(MR_ENGINES.BUILTIN);
+  const [mrModelType, setMrModelType] = useState(MR_MODEL_TYPES.HTDEMUCS);
+  const [mrExportFormat, setMrExportFormat] = useState(/** @type {'wav' | 'mp3' | 'mp4'} */ ('mp4'));
+  const [mrBatch, setMrBatch] = useState(/** @type {any} */ (null));
+
   const inputPaths = useMemo(() => inputItems.map((item) => item.path), [inputItems]);
   const pitchStages = converter?.pitchStages?.length ? converter.pitchStages : PITCH_STAGES;
   const pitchMax = pitchStages.length ? pitchStages[pitchStages.length - 1].stage : 6;
-  const inputExts = converter?.inputExts ?? ['.mp4', '.ts', '.mkv', '.mov', '.avi', '.webm', '.m4v', '.mp3'];
+  const pitchInputExts = converter?.inputExts ?? ['.mp4', '.ts', '.mkv', '.mov', '.avi', '.webm', '.m4v', '.mp3'];
+  const mrInputExts = mrConverter?.inputExts ?? [
+    '.mp3', '.wav', '.flac', '.ogg', '.m4a', '.aac',
+    '.mp4', '.ts', '.mkv', '.mov', '.avi', '.webm', '.m4v',
+  ];
+  // MR 탭에서는 영상·음원 모두, 피치/볼륨 탭에서는 기존 목록
+  const inputExts = adjustMode === ADJUST_MODES.MR_CREATION ? mrInputExts : pitchInputExts;
 
   useEffect(() => {
     if (!exportInfo || outputDirTouched) return;
@@ -108,6 +134,17 @@ export default function AdjustPage({ featureId } = {}) {
     }, 500);
     return () => window.clearInterval(timer);
   }, [batch?.batchId, batch?.state]);
+
+  // MR 배치 폴링
+  useEffect(() => {
+    if (!mrBatch || (mrBatch.state !== 'queued' && mrBatch.state !== 'running')) return undefined;
+    const timer = window.setInterval(() => {
+      void api('convert.status', { batchId: mrBatch.batchId })
+        .then((res) => setMrBatch(res.batch))
+        .catch(() => undefined);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [mrBatch?.batchId, mrBatch?.state]);
 
   const addPaths = (entries) => {
     setInputItems((prev) => {
@@ -264,13 +301,76 @@ export default function AdjustPage({ featureId } = {}) {
   };
   const cancel = () => stopJobs();
 
+  const startMr = async () => {
+    if (adjustMode !== ADJUST_MODES.MR_CREATION) return;
+    if (inputPaths.length === 0) {
+      void dialog.alert({ title: 'MR 제작', body: '입력 음원 파일을 선택해 주세요.' });
+      return;
+    }
+    const folder = outputDir.trim();
+    setBusy(true);
+    try {
+      await api('convert.setExportDir', { exportDir: folder });
+      const res = await api('convert.start', {
+        converterId: 'separate-vocals',
+        inputPaths,
+        outputDir: folder,
+        options: {
+          engine: mrEngine,
+          modelType: mrModelType,
+          exportFormat: mrExportFormat,
+          exportMrToPlayer: true,
+          keepTemporary: false,
+        },
+      });
+      setMrBatch(res.batch ?? { batchId: res.batchId, jobs: res.jobs, state: 'queued', progress: 0 });
+      if (res.batchId) {
+        const status = await api('convert.status', { batchId: res.batchId });
+        setMrBatch(status.batch);
+      }
+      void reloadExportInfo();
+    } catch (err) {
+      void dialog.alert({
+        title: 'MR 제작',
+        body: err instanceof Error ? err.message : '음성 분리를 시작하지 못했습니다.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stopMrJobs = async (jobId) => {
+    if (!mrBatch?.batchId) return;
+    setStopping(true);
+    try {
+      const res = await api('convert.cancel', jobId ? { jobId } : { batchId: mrBatch.batchId });
+      if (res?.batch) setMrBatch(res.batch);
+    } catch (err) {
+      void dialog.alert({
+        title: 'MR 제작',
+        body: err instanceof Error ? err.message : '중지하지 못했습니다.',
+      });
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  const cancelMr = () => stopMrJobs();
+
   const revealOutput = (outputPath) => {
     if (!outputPath || !native?.showItemInFolder) return;
     void native.showItemInFolder(outputPath);
   };
 
   const running = batch?.state === 'queued' || batch?.state === 'running';
-  useReportJobRunning(featureId, running, '피치·볼륨 조절 중');
+  const mrRunning = mrBatch?.state === 'queued' || mrBatch?.state === 'running';
+  const anyRunning = running || mrRunning;
+  
+  useReportJobRunning(
+    featureId,
+    anyRunning,
+    running ? '피치·볼륨 조절 중' : mrRunning ? 'MR 제작 중' : '진행 중'
+  );
   const progressFollowKey = batch
     ? `${batch.state}:${batch.progress}:${batch.done}:${(batch.jobs ?? [])
         .map((job) => `${job.id}:${job.state}:${job.progress}`)
@@ -295,13 +395,41 @@ export default function AdjustPage({ featureId } = {}) {
     <div className="h-full overflow-auto px-6 py-6">
       <div className="space-y-5">
         <section>
-          <h1 className="m-0 text-xl font-semibold text-slate-900">피치 & 볼륨 조절</h1>
+          <h1 className="m-0 text-xl font-semibold text-slate-900">
+            피치, 볼륨 조절 & MR 제작
+          </h1>
           <p className="mt-1 text-sm text-slate-500">
-            영상·음원의 피치와 볼륨을 조절합니다. 여러 파일을 한 번에 처리할 수 있습니다.
-            {' 영상은 비디오를 유지한 채 오디오만 변환합니다.'}
+            {adjustMode === ADJUST_MODES.PITCH_VOLUME
+              ? '영상·음원의 피치와 볼륨을 조절합니다. 여러 파일을 한 번에 처리할 수 있습니다. 영상은 비디오를 유지한 채 오디오만 변환합니다.'
+              : 'AI 음성 분리를 사용해 보컬을 제거하고 MR(Instrumental)을 생성합니다.'}
           </p>
+          <div className="mt-3 flex gap-2 border-b border-slate-200">
+            <button
+              type="button"
+              className={`px-4 py-2 text-sm font-medium transition-colors ${
+                adjustMode === ADJUST_MODES.PITCH_VOLUME
+                  ? 'border-b-2 border-app-accent text-app-accent'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => setAdjustMode(ADJUST_MODES.PITCH_VOLUME)}
+            >
+              피치 & 볼륨 조절
+            </button>
+            <button
+              type="button"
+              className={`px-4 py-2 text-sm font-medium transition-colors ${
+                adjustMode === ADJUST_MODES.MR_CREATION
+                  ? 'border-b-2 border-app-accent text-app-accent'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => setAdjustMode(ADJUST_MODES.MR_CREATION)}
+            >
+              MR 제작
+            </button>
+          </div>
         </section>
 
+        {adjustMode === ADJUST_MODES.PITCH_VOLUME && (
         <Section title="조절 설정">
           <div className="space-y-4">
             <Field
@@ -530,6 +658,189 @@ export default function AdjustPage({ featureId } = {}) {
             </div>
           </div>
         </Section>
+        )}
+
+        {adjustMode === ADJUST_MODES.MR_CREATION && (
+        <Section title="MR 제작 설정">
+          <div className="space-y-4">
+            <Field
+              group
+              label="입력 음원 / 영상"
+              hint={`지원: ${inputExts.join(', ')} · 영상 입력 시 MR 오디오가 들어간 영상으로 저장됩니다 · ${inputItems.length}개`}
+            >
+              <InputDropZone
+                disabled={busy || mrRunning}
+                emptyHint="놓으면 목록에 추가됩니다"
+                onUnsupported={() =>
+                  void dialog.alert({
+                    title: 'MR 제작',
+                    body: '파일 끌어놓기를 쓰려면 앱을 다시 시작해 주세요. (파일·폴더 추가 버튼은 바로 사용할 수 있습니다)',
+                  })
+                }
+                onPaths={(paths) => void ingestPaths(paths)}
+              >
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={btnClass}
+                    disabled={busy || mrRunning}
+                    onClick={() => void pickFiles()}
+                  >
+                    파일 추가
+                  </button>
+                  <button
+                    type="button"
+                    className={btnClass}
+                    disabled={busy || mrRunning}
+                    onClick={() => void addFolder()}
+                  >
+                    폴더 추가
+                  </button>
+                  {inputItems.length > 0 ? (
+                    <button type="button" className={btnClass} onClick={clearPaths}>
+                      목록 비우기
+                    </button>
+                  ) : null}
+                </div>
+                <div className="mt-2">
+                  <ToggleRow
+                    label="폴더 추가 시 하위 폴더 포함"
+                    hint="켜면 선택한 폴더 아래의 모든 하위 폴더에서도 파일을 모읍니다."
+                    checked={includeSub}
+                    onChange={setIncludeSub}
+                    disabled={busy || mrRunning}
+                  />
+                </div>
+                {inputItems.length > 0 ? (
+                  <ul className="mt-3 max-h-48 space-y-1 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-2 text-sm">
+                    {inputItems.map((item) => (
+                      <li
+                        key={item.key}
+                        className="flex items-center gap-2 rounded px-2 py-1 hover:bg-white"
+                        title="더블클릭하면 연결된 프로그램으로 엽니다"
+                        onDoubleClick={() => previewAttachedFile(item.path, dialog)}
+                      >
+                        <span className="min-w-0 flex-1 truncate" title={item.path}>
+                          {item.label}
+                        </span>
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs text-slate-500 hover:text-red-600"
+                          onClick={() => removePath(item.path)}
+                        >
+                          제거
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 m-0 text-xs text-slate-400">
+                    음원을 추가하거나, 파일·폴더를 끌어다 놓으세요.
+                  </p>
+                )}
+              </InputDropZone>
+            </Field>
+
+            <Field
+              label="저장 폴더"
+              hint="비워 두면 각 파일이 있는 폴더에 저장합니다. 폴더를 지정하면 모든 결과가 그곳으로 갑니다."
+            >
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className={`${inputClass} min-w-[16rem] flex-1`}
+                  value={outputDir}
+                  placeholder={exportInfo?.defaultLabel || '각 파일이 있는 폴더'}
+                  onChange={(event) => {
+                    setOutputDir(event.target.value);
+                    setOutputDirTouched(true);
+                  }}
+                />
+                <button type="button" className={btnClass} onClick={() => void pickOutputDir()}>
+                  폴더 선택
+                </button>
+                <button type="button" className={btnClass} onClick={() => void resetOutputDir()}>
+                  기본값
+                </button>
+              </div>
+            </Field>
+
+            <Field
+              label="음성 분리 엔진"
+              hint="기본은 앱에 포함된 내장 엔진입니다. Python(pip) 설치가 필요 없습니다."
+            >
+              <select
+                className={inputClass}
+                value={mrEngine}
+                onChange={(event) => setMrEngine(event.target.value)}
+                disabled={busy || mrRunning}
+              >
+                <option value={MR_ENGINES.BUILTIN}>내장 엔진 (UVR ONNX)</option>
+                <option value={MR_ENGINES.AUDIO_SEPARATOR}>Audio Separator (외부 Python)</option>
+                <option value={MR_ENGINES.DEMUCS}>Demucs (외부 Python)</option>
+              </select>
+            </Field>
+
+            {mrEngine !== MR_ENGINES.BUILTIN ? (
+              <Field label="모델" hint="외부 Python 엔진용 모델입니다. 고품질일수록 처리 시간이 깁니다.">
+                <select
+                  className={inputClass}
+                  value={mrModelType}
+                  onChange={(event) => setMrModelType(event.target.value)}
+                  disabled={busy || mrRunning}
+                >
+                  <option value={MR_MODEL_TYPES.HTDEMUCS}>High-Quality (htdemucs)</option>
+                  <option value={MR_MODEL_TYPES.MDX}>MDX-Net</option>
+                  <option value={MR_MODEL_TYPES.BASIC}>Fast/Light (basic)</option>
+                </select>
+              </Field>
+            ) : null}
+
+            <Field
+              label="출력 형식"
+              hint="MP4는 영상 입력일 때 원본 영상에 MR 오디오를 넣어 저장합니다. WAV/MP3는 MR 음원만 저장합니다."
+            >
+              <select
+                className={inputClass}
+                value={mrExportFormat}
+                onChange={(event) => {
+                  const v = event.target.value;
+                  setMrExportFormat(v === 'mp3' || v === 'wav' || v === 'mp4' ? v : 'mp4');
+                }}
+                disabled={busy || mrRunning}
+              >
+                <option value="mp4">MP4 (영상)</option>
+                <option value="wav">WAV (무손실 음원)</option>
+                <option value="mp3">MP3 (압축 음원)</option>
+              </select>
+            </Field>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={btnPrimaryClass}
+                disabled={busy || mrRunning || inputItems.length === 0}
+                onClick={() => void startMr()}
+              >
+                {mrRunning
+                  ? '처리 중…'
+                  : inputItems.length > 1
+                    ? `${inputItems.length}개 시작`
+                    : 'MR 제작 시작'}
+              </button>
+              {mrRunning ? (
+                <button
+                  type="button"
+                  className={btnDangerClass}
+                  disabled={stopping}
+                  onClick={() => void cancelMr()}
+                >
+                  {stopping ? '중지 중…' : '전체 중지'}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </Section>
+        )}
 
         {batch ? (
           <div ref={progressSectionRef}>
@@ -587,6 +898,99 @@ export default function AdjustPage({ featureId } = {}) {
                             className={btnDangerClass}
                             disabled={stopping}
                             onClick={() => void stopJobs(job.id)}
+                          >
+                            중지
+                          </button>
+                        ) : null}
+                        {job.state === 'done' && native?.showItemInFolder ? (
+                          <button
+                            type="button"
+                            className={btnClass}
+                            onClick={() => revealOutput(job.outputPath)}
+                          >
+                            보기
+                          </button>
+                        ) : null}
+                      </div>
+                      {job.state === 'running' || job.state === 'queued' ? (
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-app-accent/80 transition-[width] duration-300"
+                            style={{ width: `${Math.round((job.progress || 0) * 100)}%` }}
+                          />
+                        </div>
+                      ) : null}
+                      {job.error ? (
+                        <p className="mt-1 m-0 text-xs text-red-600 whitespace-pre-wrap">{job.error}</p>
+                      ) : job.state === 'done' ? (
+                        <p className="mt-1 m-0 break-all text-xs text-slate-500">
+                          <code className={codeClass}>{job.outputPath}</code>
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Section>
+          </div>
+        ) : null}
+
+        {mrBatch ? (
+          <div ref={progressSectionRef}>
+            <Section title="MR 제작 진행 상태">
+              <div className="space-y-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={batchTone(mrBatch.state)}>
+                    {mrBatch.state === 'done'
+                      ? '완료'
+                      : mrBatch.state === 'error'
+                        ? '일부/전체 실패'
+                        : mrBatch.state === 'cancelled'
+                          ? '취소됨'
+                          : `${Math.round((mrBatch.progress || 0) * 100)}%`}
+                  </Badge>
+                  <span className="text-slate-500">
+                    {mrBatch.done ?? 0}/{mrBatch.total ?? mrBatch.jobs?.length ?? 0} 완료
+                    {(mrBatch.failed ?? 0) > 0 ? ` · 실패 ${mrBatch.failed}` : ''}
+                    {(mrBatch.cancelled ?? 0) > 0 ? ` · 취소 ${mrBatch.cancelled}` : ''}
+                  </span>
+                  {mrRunning ? (
+                    <span className="ml-auto">
+                      <button
+                        type="button"
+                        className={btnDangerClass}
+                        disabled={stopping}
+                        onClick={() => void cancelMr()}
+                      >
+                        {stopping ? '중지 중…' : '전체 중지'}
+                      </button>
+                    </span>
+                  ) : null}
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-app-accent transition-[width] duration-300"
+                    style={{ width: `${Math.round((mrBatch.progress || 0) * 100)}%` }}
+                  />
+                </div>
+
+                <ul className="space-y-2">
+                  {(mrBatch.jobs ?? []).map((job) => (
+                    <li
+                      key={job.id}
+                      className="rounded-md border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone={batchTone(job.state)}>{progressLabel(job)}</Badge>
+                        <span className="min-w-0 flex-1 truncate font-medium text-slate-800" title={job.inputPath}>
+                          {fileName(job.inputPath)}
+                        </span>
+                        {job.state === 'queued' || job.state === 'running' ? (
+                          <button
+                            type="button"
+                            className={btnDangerClass}
+                            disabled={stopping}
+                            onClick={() => void stopMrJobs(job.id)}
                           >
                             중지
                           </button>

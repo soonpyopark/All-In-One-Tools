@@ -3,6 +3,7 @@ import { PITCH_STAGES, VOLUME_MAX, VOLUME_MIN, VOLUME_ORIGINAL, VOLUME_STEP } fr
 import { adjustPitchVolume } from './adjustPitchVolume.js';
 import { mergeGifs } from './mergeGifs.js';
 import { videoToGif } from './videoToGif.js';
+import { separateVocals } from './separateVocals.js';
 
 /**
  * @typedef {Record<string, unknown>} ConvertOptions
@@ -23,7 +24,7 @@ import { videoToGif } from './videoToGif.js';
  *   description?: string,
  *   inputExts: string[],
  *   outputExt: string,
- *   optionProfile?: 'gif' | 'pitch-volume' | 'merge-gifs',
+ *   optionProfile?: 'gif' | 'pitch-volume' | 'merge-gifs' | 'mr-creation',
  *   jobMode?: 'per-file' | 'merge',
  *   minInputs?: number,
  *   defaultOptions: ConvertOptions,
@@ -40,6 +41,7 @@ const CONVERTERS = [
   { ...videoToGif, optionProfile: videoToGif.optionProfile ?? 'gif', jobMode: 'per-file' },
   mergeGifs,
   adjustPitchVolume,
+  separateVocals,
 ];
 
 /** @returns {Array<Omit<ConverterDefinition, 'normalizeOptions' | 'run' | 'resolveOutputExt'>>} */
@@ -61,6 +63,10 @@ export function listConverters() {
     volumeMax: c.optionProfile === 'pitch-volume' ? VOLUME_MAX : undefined,
     volumeStep: c.optionProfile === 'pitch-volume' ? VOLUME_STEP : undefined,
     volumeOriginal: c.optionProfile === 'pitch-volume' ? VOLUME_ORIGINAL : undefined,
+    // MR 관련 옵션
+    mrEngines:
+      c.optionProfile === 'mr-creation' ? ['builtin', 'audio-separator', 'demucs'] : undefined,
+    mrModelTypes: c.optionProfile === 'mr-creation' ? ['htdemucs', 'mdx', 'basic'] : undefined,
   }));
 }
 

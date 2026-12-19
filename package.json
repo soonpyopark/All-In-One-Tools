@@ -1,7 +1,7 @@
 {
   "name": "all-tools",
   "productName": "AllTools",
-  "version": "1.0.2-6",
+  "version": "1.0.2-7",
   "description": "All-Tools: Electron app with video-to-GIF conversion and extensible tools.",
   "main": "main.js",
   "type": "module",
@@ -12,7 +12,8 @@
     "dev:restart": "node scripts/dev-process.mjs restart",
     "prepare:icons": "node scripts/prepare-icons.mjs",
     "prepare:ocr": "node scripts/ensure-ocr-models.mjs",
-    "build": "npm run prepare:icons && npm run prepare:ocr && vite build",
+    "prepare:mr": "node scripts/ensure-mr-models.mjs",
+    "build": "npm run prepare:icons && npm run prepare:ocr && npm run prepare:mr && vite build",
     "build:release": "node scripts/build-release.mjs",
     "build:release:mac": "node scripts/build-release-mac.mjs",
     "version:bump": "node scripts/bump-version.mjs",
@@ -51,7 +52,8 @@
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "sherpa-onnx-node": "^2.0.4"
   },
   "build": {
     "appId": "com.alltools.app",
@@ -75,6 +77,14 @@
       "node_modules/@napi-rs/**/*",
       "node_modules/@nut-tree-fork/**/*",
       "node_modules/onnxruntime-node/**/*",
+      "node_modules/sherpa-onnx-node/**/*",
+      "node_modules/sherpa-onnx-win-x64/**/*",
+      "node_modules/sherpa-onnx-win-arm64/**/*",
+      "node_modules/sherpa-onnx-darwin-x64/**/*",
+      "node_modules/sherpa-onnx-darwin-arm64/**/*",
+      "node_modules/sherpa-onnx-linux-x64/**/*",
+      "node_modules/sherpa-onnx-linux-arm64/**/*",
+      "electron/services/mrOnnxWorker.cjs",
       "electron/hwpMerge/**/*",
       "electron/excel/**/*"
     ],
@@ -90,6 +100,13 @@
       {
         "from": "ocr/models",
         "to": "ocr/models",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "mr/models",
+        "to": "mr/models",
         "filter": [
           "**/*"
         ]
