@@ -386,18 +386,7 @@ export async function startDashcam(raw = {}) {
       const signed = codeNum > 0xffff ? codeNum - 0x100000000 : codeNum;
       if (signed !== 0) {
         status.state = 'error';
-        const tail = stderrBuf
-          .trim()
-          .split(/\r?\n/)
-          .filter(Boolean)
-          .slice(-10)
-          .join('\n');
-        status.error =
-          (tail ? `${tail}\n\n` : '') +
-          `녹화가 종료되었습니다 (코드 ${signed}).` +
-          (signed === -5 || signed === 1
-            ? '\n장치 이름·연결 상태, 또는 다른 프로그램의 카메라 사용 여부를 확인해 주세요.'
-            : '');
+        status.error = formatDashcamFfmpegFailure(stderrBuf, signed);
       } else {
         status.state = 'idle';
       }
@@ -405,6 +394,12 @@ export async function startDashcam(raw = {}) {
     cleanupProcess();
     pruneRecordings(outputDir, maxStorageGb);
   });
+
+  // 장치 점유 실패는 보통 1~2초 안에 난다. 바로 사용자에게 올리기 위해 짧게 대기.
+  const earlyFail = await waitForEarlyDashcamFailure(child, () => stderrBuf, 2200);
+  if (earlyFail) {
+    throw new Error(earlyFail);
+  }
 
   pruneTimer = setInterval(() => {
     if (status.state !== 'recording') return;
@@ -415,6 +410,77 @@ export async function startDashcam(raw = {}) {
   }, 15_000);
 
   return getDashcamStatus();
+}
+
+/**
+ * ffmpeg stderr 를 사용자 안내 문구로 변환.
+ * @param {string} stderrBuf
+ * @param {number} signedCode
+ */
+function formatDashcamFfmpegFailure(stderrBuf, signedCode) {
+  const raw = String(stderrBuf || '');
+  const lower = raw.toLowerCase();
+  const tail = raw
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .slice(-10)
+    .join('\n');
+
+  if (
+    /device in use|could not run graph|already in use|장치가 사용|사용 중/i.test(raw) ||
+    lower.includes('device in use')
+  ) {
+    return (
+      '카메라 또는 마이크가 다른 프로그램에서 사용 중입니다.\n' +
+      'Windows 카메라 앱, Teams/Zoom, 브라우저 탭, 미리보기를 모두 끈 뒤 다시 시도해 주세요.\n' +
+      '오디오만 충돌할 때도 같은 메시지가 납니다. 오디오 장치를 「없음」으로 두고 영상만 녹화해 보세요.' +
+      (tail ? `\n\n${tail}` : '')
+    );
+  }
+
+  return (
+    (tail ? `${tail}\n\n` : '') +
+    `녹화가 종료되었습니다 (코드 ${signedCode}).` +
+    (signedCode === -5 || signedCode === 1
+      ? '\n장치 이름·연결 상태, 또는 다른 프로그램의 카메라/마이크 사용 여부를 확인해 주세요.'
+      : '')
+  );
+}
+
+/**
+ * spawn 직후 금방 죽는 실패만 잡아 메시지 반환. 살아 있으면 null.
+ * @param {import('node:child_process').ChildProcessWithoutNullStreams} proc
+ * @param {() => string} getStderr
+ * @param {number} ms
+ * @returns {Promise<string | null>}
+ */
+function waitForEarlyDashcamFailure(proc, getStderr, ms) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (msg) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.off('close', onClose);
+      resolve(msg);
+    };
+    const onClose = (code) => {
+      const codeNum = typeof code === 'number' ? code : 1;
+      const signed = codeNum > 0xffff ? codeNum - 0x100000000 : codeNum;
+      if (signed === 0) {
+        finish(null);
+        return;
+      }
+      finish(formatDashcamFfmpegFailure(getStderr(), signed));
+    };
+    const timer = setTimeout(() => finish(null), ms);
+    if (proc.exitCode != null) {
+      onClose(proc.exitCode);
+      return;
+    }
+    proc.once('close', onClose);
+  });
 }
 
 function cleanupProcess() {

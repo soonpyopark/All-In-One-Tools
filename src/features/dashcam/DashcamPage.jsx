@@ -91,7 +91,12 @@ export default function DashcamPage({ featureId } = {}) {
     status?.state === 'recording' || status?.state === 'starting' || status?.state === 'stopping';
   useReportJobRunning(featureId, recording, 'USB 카메라 녹화 중');
 
-  const stopPreview = () => {
+  /**
+   * 미리보기 중지. Windows UVC 는 track.stop 직후에도 독점 잠금이 잠깐 남으므로
+   * 녹화 직전에는 waitRelease 로 해제 대기를 둔다.
+   * @param {{ waitRelease?: boolean }} [opts]
+   */
+  const stopPreview = async (opts = {}) => {
     const stream = previewStreamRef.current;
     if (stream) {
       for (const track of stream.getTracks()) track.stop();
@@ -99,6 +104,9 @@ export default function DashcamPage({ featureId } = {}) {
     }
     if (videoRef.current) videoRef.current.srcObject = null;
     setPreviewOn(false);
+    if (opts.waitRelease) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
   };
 
   const refreshDevices = async () => {
@@ -108,7 +116,7 @@ export default function DashcamPage({ featureId } = {}) {
       setAudioDevices(res.audio ?? []);
       setLoadNote('');
       if (!videoDevice && res.video?.[0]) setVideoDevice(res.video[0]);
-      if (!audioDevice && res.audio?.[0]) setAudioDevice(res.audio[0]);
+      // 오디오는 자동 선택하지 않음 — 다른 PC에서 기본 마이크가 점유 중이면 Device in use 가 난다.
     } catch (err) {
       setLoadNote(err instanceof Error ? err.message : '장치 목록을 읽지 못했습니다.');
     }
@@ -156,12 +164,14 @@ export default function DashcamPage({ featureId } = {}) {
       await refreshStatus();
       await refreshRecordings();
     })();
-    return () => stopPreview();
+    return () => {
+      void stopPreview();
+    };
   }, []);
 
   useEffect(() => {
     if (!recording) return undefined;
-    stopPreview();
+    void stopPreview();
     const timer = window.setInterval(() => {
       void refreshStatus();
       void refreshRecordings(outputDir);
@@ -170,9 +180,10 @@ export default function DashcamPage({ featureId } = {}) {
   }, [recording, outputDir]);
 
   const startPreview = async () => {
-    stopPreview();
+    await stopPreview();
     try {
       // 미리보기는 브라우저 장치 목록 사용 (녹화는 FFmpeg dshow 장치명)
+      // 같은 카메라는 보통 한 프로세스만 열 수 있어, 녹화 전에 반드시 미리보기를 끈다.
       const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: false,
@@ -216,7 +227,8 @@ export default function DashcamPage({ featureId } = {}) {
       return;
     }
     setBusy(true);
-    stopPreview();
+    // 미리보기가 카메라를 잡고 있으면 FFmpeg 가 Device in use 로 실패한다.
+    await stopPreview({ waitRelease: true });
     try {
       const res = await api('dashcam.start', {
         videoDevice,
@@ -230,6 +242,7 @@ export default function DashcamPage({ featureId } = {}) {
       setStatus(res.status);
       void refreshRecordings(outputDir);
     } catch (err) {
+      void refreshStatus();
       void dialog.alert({
         title: '녹화',
         body: err instanceof Error ? err.message : '녹화를 시작하지 못했습니다.',
@@ -271,7 +284,8 @@ export default function DashcamPage({ featureId } = {}) {
           <h1 className="m-0 text-xl font-semibold text-slate-900">USB 카메라 녹화</h1>
           <p className="mt-1 text-sm text-slate-500">
             USB 웹캠과 마이크로 블랙박스처럼 구간 분할 녹화합니다. 저장 용량이 한도를 넘으면 오래된
-            파일부터 지웁니다. (Windows 전용)
+            파일부터 지웁니다. (Windows 전용) 카메라는 보통 한 프로그램만 쓸 수 있으니, 녹화 전에
+            Windows 카메라·화상회의·브라우저·미리보기를 꺼 주세요.
           </p>
         </section>
 
@@ -305,7 +319,10 @@ export default function DashcamPage({ featureId } = {}) {
               </div>
             </Field>
 
-            <Field label="오디오 장치" hint="비우면 영상만 녹화합니다.">
+            <Field
+              label="오디오 장치"
+              hint="비우면 영상만 녹화합니다. Device in use 가 나면 「없음」으로 두고 다시 시도해 보세요."
+            >
               <select
                 className={inputClass}
                 value={audioDevice}
@@ -441,7 +458,12 @@ export default function DashcamPage({ featureId } = {}) {
                   미리보기 시작
                 </button>
               ) : (
-                <button type="button" className={btnClass} disabled={busy || recording} onClick={stopPreview}>
+                <button
+                  type="button"
+                  className={btnClass}
+                  disabled={busy || recording}
+                  onClick={() => void stopPreview()}
+                >
                   미리보기 중지
                 </button>
               )}
