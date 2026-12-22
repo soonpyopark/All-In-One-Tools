@@ -66,6 +66,60 @@ function statusLabel(state) {
   return '대기';
 }
 
+/** 비교용으로 장치 이름 정규화 (USB ID·불필요 기호 제거) */
+function normalizeDeviceLabel(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9가-힣]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * FFmpeg dshow 장치명과 브라우저 videoinput 라벨을 맞춘다.
+ * @param {string} dshowName
+ * @param {MediaDeviceInfo[]} devices
+ * @returns {MediaDeviceInfo | null}
+ */
+function matchBrowserVideoDevice(dshowName, devices) {
+  const target = normalizeDeviceLabel(dshowName);
+  if (!target) return null;
+  const videos = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
+  if (videos.length === 0) return null;
+
+  const exact = videos.find((d) => normalizeDeviceLabel(d.label) === target);
+  if (exact) return exact;
+
+  const contains = videos.find((d) => {
+    const label = normalizeDeviceLabel(d.label);
+    return label.includes(target) || target.includes(label);
+  });
+  if (contains) return contains;
+
+  // 토큰 겹침이 가장 많은 장치 (예: Logi C270 ↔ HD Webcam C270)
+  const targetTokens = new Set(target.split(' ').filter((t) => t.length >= 2));
+  let best = null;
+  let bestScore = 0;
+  for (const d of videos) {
+    const label = normalizeDeviceLabel(d.label);
+    const tokens = label.split(' ').filter((t) => t.length >= 2);
+    let score = 0;
+    for (const t of tokens) {
+      if (targetTokens.has(t)) score += 1;
+    }
+    // 짧은 공통어(hd, usb 등)만 겹치면 무시
+    const meaningful = tokens.filter((t) => !['hd', 'usb', 'video', 'webcam', 'camera', 'cam'].includes(t));
+    const meaningfulHits = meaningful.filter((t) => targetTokens.has(t)).length;
+    if (meaningfulHits === 0 && score < 2) continue;
+    if (score > bestScore) {
+      bestScore = score;
+      best = d;
+    }
+  }
+  return bestScore >= 1 ? best : null;
+}
+
 export default function DashcamPage({ featureId } = {}) {
   const dialog = useDialog();
   const native = getNative();
@@ -180,12 +234,40 @@ export default function DashcamPage({ featureId } = {}) {
   }, [recording, outputDir]);
 
   const startPreview = async () => {
+    if (!videoDevice) {
+      void dialog.alert({ title: '미리보기', body: '먼저 비디오 장치를 선택해 주세요.' });
+      return;
+    }
     await stopPreview();
     try {
-      // 미리보기는 브라우저 장치 목록 사용 (녹화는 FFmpeg dshow 장치명)
-      // 같은 카메라는 보통 한 프로세스만 열 수 있어, 녹화 전에 반드시 미리보기를 끈다.
+      // 라벨을 보려면 한 번 권한 요청이 필요할 수 있음 (기본 카메라로 짧게 열었다 닫음)
+      let listed = await navigator.mediaDevices.enumerateDevices();
+      if (!listed.some((d) => d.kind === 'videoinput' && d.label)) {
+        const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        for (const track of probe.getTracks()) track.stop();
+        await new Promise((r) => setTimeout(r, 300));
+        listed = await navigator.mediaDevices.enumerateDevices();
+      }
+
+      const matched = matchBrowserVideoDevice(videoDevice, listed);
+      if (!matched) {
+        const names = listed
+          .filter((d) => d.kind === 'videoinput' && d.label)
+          .map((d) => d.label)
+          .join('\n');
+        void dialog.alert({
+          title: '미리보기',
+          body:
+            `선택한 장치 「${videoDevice}」에 맞는 미리보기 카메라를 찾지 못했습니다.\n` +
+            '녹화(FFmpeg)와 미리보기(브라우저) 장치 이름이 다를 수 있습니다.\n' +
+            (names ? `\n브라우저에 보이는 카메라:\n${names}` : ''),
+        });
+        return;
+      }
+
+      // 녹화와 같은 카메라만 연다. video:true 기본값은 캡처보드 등 다른 장치로 갈 수 있다.
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
+        video: { deviceId: { exact: matched.deviceId } },
         audio: false,
       });
       previewStreamRef.current = stream;
@@ -452,7 +534,7 @@ export default function DashcamPage({ featureId } = {}) {
                 <button
                   type="button"
                   className={btnClass}
-                  disabled={busy || recording}
+                  disabled={busy || recording || !videoDevice}
                   onClick={() => void startPreview()}
                 >
                   미리보기 시작

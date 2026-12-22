@@ -19,10 +19,10 @@
 | `npm run build:release` | Windows MSI + portable zip → `release/` |
 | `npm run build:release:mac` | macOS dmg → `release/` (macOS 에서만 실행 가능) |
 | `npm run version:bump` | 배포 버전 +1 (`APP_VERSION` `1.0.2.N`, `package.json` `1.0.2-N`). 옵션: `--set=1.1.0.0` `--sync` |
-| `npm run publish:release` | 태그·GitHub Release 게시 + 이전 릴리스/태그 정리 (`--notes-file=` 또는 `--notes=`) |
+| `npm run publish:release` | 태그·GitHub Release 게시 + 이전 릴리스/태그 정리. 새 릴리스의 `--notes-file=`에는 이번 변경, 이전 릴리스가 있을 때 `--history-summary-file=`에는 `### v1.0.2.0~v1.0.2.7` 같은 범위 제목과 핵심 요약만 작성. 옵션: `--dry-run` `--keep-previous` |
 | `npm run update:all` | npm 의존성(`@latest`, 메이저 포함) + Electron + OCR 모델(upstream 해시 바뀌면 핀 갱신) 최신화 (`update_all.bat` 으로도 실행) |
-| `npm run build:update_all` | 최신화 + `build:release` (Windows) |
-| `npm run build:update_all:mac` | 최신화 + `build:release:mac` (macOS) |
+| `npm run build:update_all` | **Windows「배포해줘」빌드**: 최신화 + `build:release` |
+| `npm run build:update_all:mac` | **macOS 배포 빌드**: 최신화 + `build:release:mac` |
 
 `update:all` 옵션: `--skip-git`(git pull 생략) `--skip-npm` `--skip-ocr`(OCR 모델 upstream 확인 생략) `--skip-majors`(Electron·electron-builder 만 최신화) `--build`. 로그는 `update_all.bat` 실행 시 `.cache/logs/update-all.log` 에 남는다. OCR 모델만 확인하려면 `node scripts/ensure-ocr-models.mjs --update`.
 
