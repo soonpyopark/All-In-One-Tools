@@ -1,12 +1,21 @@
 /**
  * 여러 Excel 파일을 하나의 .xlsx 로 병합합니다.
  * sheets / append / same_name / named / join / folder
+ * .xlsx 계열은 원본 서식을 유지하고, .xls/.xlsb 는 Excel COM 변환이 되면 서식을 유지합니다.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
 import { detectHeaderRange, normalizeHeaderRange } from '../excel/headerRange.js';
+import { createLegacyConvertCache } from '../excel/legacyToXlsx.js';
+import {
+  applyGridBordersIfBare,
+  copyCellStyle,
+  copyWorksheet,
+  listSheetMerges,
+  plainCellValue,
+} from '../excel/sheetCopy.js';
 import {
   formatCellRef,
   parseKeyColumnRange,
@@ -144,6 +153,133 @@ function readBook(filePath) {
 }
 
 /**
+ * @typedef {{
+ *   rows: unknown[][],
+ *   styleRows: Array<Array<import('exceljs').Cell | null>> | null,
+ *   sourceSheet: import('exceljs').Worksheet | null,
+ * }} StyledSheetData
+ */
+
+/**
+ * ExcelJS 시트를 값·셀 참조로 읽습니다. 병합 칸은 좌상단 값으로 채웁니다.
+ * @param {import('exceljs').Worksheet} sheet
+ * @returns {StyledSheetData}
+ */
+function readExcelJsSheet(sheet) {
+  let maxRow = Math.max(sheet.rowCount || 0, sheet.actualRowCount || 0);
+  let maxCol = Math.max(sheet.columnCount || 0, sheet.actualColumnCount || 0);
+  const merges = listSheetMerges(sheet);
+  for (const merge of merges) {
+    maxRow = Math.max(maxRow, merge.er);
+    maxCol = Math.max(maxCol, merge.ec);
+  }
+
+  /** @type {unknown[][]} */
+  const rows = [];
+  /** @type {Array<Array<import('exceljs').Cell | null>>} */
+  const styleRows = [];
+  for (let r = 1; r <= maxRow; r += 1) {
+    /** @type {unknown[]} */
+    const values = [];
+    /** @type {Array<import('exceljs').Cell | null>} */
+    const cells = [];
+    const excelRow = sheet.getRow(r);
+    for (let c = 1; c <= maxCol; c += 1) {
+      const cell = excelRow.getCell(c);
+      cells.push(cell);
+      values.push(plainCellValue(cell));
+    }
+    rows.push(values);
+    styleRows.push(cells);
+  }
+
+  for (const merge of merges) {
+    const master = rows[merge.sr - 1]?.[merge.sc - 1] ?? '';
+    const masterCell = styleRows[merge.sr - 1]?.[merge.sc - 1] ?? null;
+    for (let r = merge.sr; r <= merge.er; r += 1) {
+      for (let c = merge.sc; c <= merge.ec; c += 1) {
+        while (rows.length < r) {
+          rows.push([]);
+          styleRows.push([]);
+        }
+        while (rows[r - 1].length < c) rows[r - 1].push('');
+        while (styleRows[r - 1].length < c) styleRows[r - 1].push(null);
+        if (rows[r - 1][c - 1] === '' || rows[r - 1][c - 1] == null) {
+          rows[r - 1][c - 1] = master;
+        }
+        if (!styleRows[r - 1][c - 1]) styleRows[r - 1][c - 1] = masterCell;
+      }
+    }
+  }
+
+  return { rows, styleRows, sourceSheet: sheet };
+}
+
+/**
+ * 서식 유지가 가능하면 ExcelJS, 아니면 기존 값 읽기.
+ * @param {string} filePath
+ * @param {{ resolveOpenXml: (p: string) => Promise<string> }} cache
+ */
+async function loadMergeSource(filePath, cache) {
+  const openPath = await cache.resolveOpenXml(filePath);
+  const ext = path.extname(openPath).toLowerCase();
+  if (OPENXML.has(ext)) {
+    try {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.readFile(openPath);
+      return {
+        type: /** @type {const} */ ('exceljs'),
+        wb,
+        sheetNames: wb.worksheets.map((sheet) => sheet.name),
+      };
+    } catch {
+      // ExcelJS 가 못 읽으면 값 위주로 이어갑니다.
+    }
+  }
+  const wb = readBook(filePath);
+  return {
+    type: /** @type {const} */ ('sheetjs'),
+    wb,
+    sheetNames: Array.isArray(wb.SheetNames) ? wb.SheetNames : [],
+  };
+}
+
+/**
+ * @param {Awaited<ReturnType<typeof loadMergeSource>>} source
+ * @param {string} sheetName
+ * @returns {StyledSheetData}
+ */
+function readStyledSheet(source, sheetName) {
+  if (source.type === 'exceljs') {
+    const sheet = source.wb.getWorksheet(sheetName);
+    if (!sheet) return { rows: [], styleRows: [], sourceSheet: null };
+    return readExcelJsSheet(sheet);
+  }
+  return { rows: sheetToRows(source.wb, sheetName), styleRows: null, sourceSheet: null };
+}
+
+/**
+ * 헤더 범위에 맞춰 값·서식 행을 자릅니다. 여러 줄 헤더는 기존처럼 한 줄로 펼칩니다.
+ * @param {StyledSheetData} data
+ * @param {{ start: number, end: number }} range
+ * @returns {StyledSheetData}
+ */
+function prepareAppendStyled(data, range) {
+  const rows = data.rows;
+  if (!rows.length) return data;
+  const start = Math.max(1, Math.min(range.start, rows.length));
+  const end = Math.max(start, Math.min(range.end, rows.length));
+  if (start === 1 && end === 1) return data;
+  const flat = flattenHeaderBlock(rows.slice(start - 1, end));
+  const headerStyles = data.styleRows ? data.styleRows[end - 1] || [] : null;
+  return {
+    rows: [flat, ...rows.slice(end)],
+    styleRows: data.styleRows ? [headerStyles, ...data.styleRows.slice(end)] : null,
+    sourceSheet: data.sourceSheet,
+  };
+}
+
+/**
  * 병합 칸 값을 범위 전체에 채웁니다. (시트JS는 좌상단만 값을 둡니다.)
  * @param {import('xlsx').WorkSheet} sheet
  * @param {unknown[][]} rows
@@ -261,21 +397,6 @@ function flattenHeaderBlock(block) {
 }
 
 /**
- * 헤더 범위를 한 줄로 펼치고, 그 앞의 제목 행은 뺀 뒤 본문을 이어 붙입니다.
- * @param {unknown[][]} rows
- * @param {{ start: number, end: number }} range
- * @returns {unknown[][]}
- */
-function prepareAppendRows(rows, range) {
-  if (!rows.length) return rows;
-  const start = Math.max(1, Math.min(range.start, rows.length));
-  const end = Math.max(start, Math.min(range.end, rows.length));
-  if (start === 1 && end === 1) return rows;
-  const flat = flattenHeaderBlock(rows.slice(start - 1, end));
-  return [flat, ...rows.slice(end)];
-}
-
-/**
  * 첫 시트의 헤더 행 범위를 자동으로 고릅니다.
  * @param {string} filePath
  * @returns {{ start: number, end: number, sheetName: string }}
@@ -356,59 +477,38 @@ function matchSheetNames(sheetNames, filters) {
   return out;
 }
 
-/** 병합 결과 기본 격자 테두리 (진한 회색 실선) */
-const GRID_BORDER_ARGB = 'FF595959';
-
-/**
- * 사용 범위에 진한 회색 실선 테두리를 넣습니다.
- * @param {import('exceljs').Worksheet} sheet
- */
-function applyGridBorders(sheet) {
-  let maxRow = 0;
-  let maxCol = 0;
-  sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    maxRow = Math.max(maxRow, rowNumber);
-    row.eachCell({ includeEmpty: false }, (_cell, colNumber) => {
-      maxCol = Math.max(maxCol, colNumber);
-    });
-  });
-  if (maxRow < 1 || maxCol < 1) return;
-
-  for (let r = 1; r <= maxRow; r += 1) {
-    const excelRow = sheet.getRow(r);
-    for (let c = 1; c <= maxCol; c += 1) {
-      const cell = excelRow.getCell(c);
-      cell.border = {
-        top: { style: 'thin', color: { argb: GRID_BORDER_ARGB } },
-        left: { style: 'thin', color: { argb: GRID_BORDER_ARGB } },
-        bottom: { style: 'thin', color: { argb: GRID_BORDER_ARGB } },
-        right: { style: 'thin', color: { argb: GRID_BORDER_ARGB } },
-      };
-    }
-  }
-}
-
 /**
  * @param {import('exceljs').Worksheet} target
  * @param {unknown[][]} rows
  * @param {number} startRow 1-based
- * @param {{ sourceLabel?: string, colOffset?: number }} [opts]
+ * @param {{
+ *   sourceLabel?: string,
+ *   colOffset?: number,
+ *   styleRows?: Array<Array<import('exceljs').Cell | null>> | null,
+ *   styleRowOffset?: number,
+ * }} [opts]
  * @returns {number} next row
  */
 function writeRows(target, rows, startRow, opts = {}) {
   let rowNum = startRow;
   const colOffset = Number(opts.colOffset) || 0;
-  for (const row of rows) {
-    const list = Array.isArray(row) ? row : [];
+  const styleRows = opts.styleRows;
+  const styleRowOffset = Number(opts.styleRowOffset) || 0;
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const list = Array.isArray(rows[rowIndex]) ? rows[rowIndex] : [];
     const excelRow = target.getRow(rowNum);
     let col = 1 + colOffset;
     if (opts.sourceLabel != null) {
       excelRow.getCell(col).value = opts.sourceLabel;
       col += 1;
     }
+    const styleRow = styleRows?.[styleRowOffset + rowIndex];
     for (let i = 0; i < list.length; i += 1) {
       const value = list[i];
-      excelRow.getCell(col + i).value = value === '' ? null : value;
+      const outCell = excelRow.getCell(col + i);
+      outCell.value = value === '' ? null : value;
+      const sourceCell = styleRow?.[i];
+      if (sourceCell) copyCellStyle(sourceCell, outCell);
     }
     excelRow.commit();
     rowNum += 1;
@@ -482,8 +582,32 @@ function remapRowByHeaders(row, sourceKeys, targetKeys) {
 }
 
 /**
+ * @param {Array<import('exceljs').Cell | null> | null | undefined} styleRow
+ * @param {string[]} sourceKeys
+ * @param {string[]} targetKeys
+ * @returns {Array<import('exceljs').Cell | null>}
+ */
+function remapStyleRowByHeaders(styleRow, sourceKeys, targetKeys) {
+  /** @type {Map<string, number>} */
+  const indexByKey = new Map();
+  for (let i = 0; i < sourceKeys.length; i += 1) {
+    indexByKey.set(sourceKeys[i].toLowerCase(), i);
+  }
+  const list = Array.isArray(styleRow) ? styleRow : [];
+  return targetKeys.map((key) => {
+    const idx = indexByKey.get(key.toLowerCase());
+    if (idx == null) return null;
+    return list[idx] ?? null;
+  });
+}
+
+/**
  * @param {import('exceljs').Worksheet} target
- * @param {Array<{ rows: unknown[][], sourceLabel?: string }>} chunks
+ * @param {Array<{
+ *   rows: unknown[][],
+ *   styleRows?: Array<Array<import('exceljs').Cell | null>> | null,
+ *   sourceLabel?: string,
+ * }>} chunks
  * @param {{
  *   keepFirstHeader: boolean,
  *   addSourceColumn: boolean,
@@ -500,32 +624,51 @@ function appendChunks(target, chunks, opts) {
     for (const chunk of usable) {
       const rows = chunk.rows;
       let body = rows;
+      let styleBody = chunk.styleRows;
+      let styleOffset = 0;
       if (opts.keepFirstHeader) {
         if (!wroteHeader) {
           const header = rows[0] || [];
-          const headerOut = opts.addSourceColumn ? ['출처', ...header] : header;
-          nextRow = writeRows(target, [headerOut], nextRow);
+          nextRow = writeRows(target, [header], nextRow, {
+            sourceLabel: opts.addSourceColumn ? '출처' : undefined,
+            styleRows: chunk.styleRows,
+          });
           wroteHeader = true;
           body = rows.slice(1);
+          styleBody = chunk.styleRows ? chunk.styleRows.slice(1) : null;
         } else {
           body = rows.slice(1);
+          styleBody = chunk.styleRows ? chunk.styleRows.slice(1) : null;
         }
       }
-      nextRow = writeRows(
-        target,
-        body,
-        nextRow,
-        opts.addSourceColumn && chunk.sourceLabel ? { sourceLabel: chunk.sourceLabel } : {},
-      );
+      nextRow = writeRows(target, body, nextRow, {
+        sourceLabel: opts.addSourceColumn && chunk.sourceLabel ? chunk.sourceLabel : undefined,
+        styleRows: styleBody,
+        styleRowOffset: styleOffset,
+      });
     }
     return nextRow;
   }
 
   const columnOrder = collectHeaderUnion(usable);
   let nextRow = 1;
+  const firstStyled = usable.find((chunk) => chunk.styleRows);
   if (opts.keepFirstHeader && columnOrder.length > 0) {
-    const headerOut = opts.addSourceColumn ? ['출처', ...columnOrder] : columnOrder;
-    nextRow = writeRows(target, [headerOut], nextRow);
+    const first = usable[0];
+    const sourceKeys = normalizeHeaderKeys(first?.rows?.[0] || []);
+    const headerStyles = first?.styleRows?.[0]
+      ? remapStyleRowByHeaders(first.styleRows[0], sourceKeys, columnOrder)
+      : firstStyled?.styleRows?.[0]
+        ? remapStyleRowByHeaders(
+            firstStyled.styleRows[0],
+            normalizeHeaderKeys(firstStyled.rows[0] || []),
+            columnOrder,
+          )
+        : null;
+    nextRow = writeRows(target, [columnOrder], nextRow, {
+      sourceLabel: opts.addSourceColumn ? '출처' : undefined,
+      styleRows: headerStyles ? [headerStyles] : null,
+    });
   }
 
   for (const chunk of usable) {
@@ -533,13 +676,19 @@ function appendChunks(target, chunks, opts) {
     const sourceKeys = normalizeHeaderKeys(rows[0] || []);
     // 헤더 유지 시 본문만, 아니면 첫 행도 데이터로 쓰되 열 맞춤 키는 첫 행을 사용합니다.
     const dataRows = opts.keepFirstHeader ? rows.slice(1) : rows;
+    const dataStyles = chunk.styleRows
+      ? opts.keepFirstHeader
+        ? chunk.styleRows.slice(1)
+        : chunk.styleRows
+      : null;
     const remapped = dataRows.map((row) => remapRowByHeaders(row, sourceKeys, columnOrder));
-    nextRow = writeRows(
-      target,
-      remapped,
-      nextRow,
-      opts.addSourceColumn && chunk.sourceLabel ? { sourceLabel: chunk.sourceLabel } : {},
-    );
+    const remappedStyles = dataStyles
+      ? dataStyles.map((styleRow) => remapStyleRowByHeaders(styleRow, sourceKeys, columnOrder))
+      : null;
+    nextRow = writeRows(target, remapped, nextRow, {
+      sourceLabel: opts.addSourceColumn && chunk.sourceLabel ? chunk.sourceLabel : undefined,
+      styleRows: remappedStyles,
+    });
   }
   return nextRow;
 }
@@ -556,14 +705,14 @@ function appendChunks(target, chunks, opts) {
  * @param {import('exceljs').Workbook} outWb
  * @param {Set<string>} usedNames
  */
-function mergeAsSheets(paths, cfg, outWb, usedNames) {
+async function mergeAsSheets(paths, cfg, outWb, usedNames) {
   const total = paths.length;
   for (let i = 0; i < paths.length; i += 1) {
     const filePath = paths[i];
     const base = path.basename(filePath);
     cfg.onProgress?.({ index: i + 1, total, name: base });
-    const wb = readBook(filePath);
-    const names = Array.isArray(wb.SheetNames) ? wb.SheetNames : [];
+    const source = await loadMergeSource(filePath, cfg.cache);
+    const names = source.sheetNames;
     if (!names.length) continue;
     let selected =
       cfg.sheetScope === SHEET_SCOPE_ALL ? names : [names[0]];
@@ -572,7 +721,6 @@ function mergeAsSheets(paths, cfg, outWb, usedNames) {
     }
     const multi = selected.length > 1;
     for (const sheetName of selected) {
-      const rows = sheetToRows(wb, sheetName);
       const title = uniqueSheetName(
         makeSheetTitle(
           filePath,
@@ -583,8 +731,16 @@ function mergeAsSheets(paths, cfg, outWb, usedNames) {
         ),
         usedNames,
       );
+      if (source.type === 'exceljs') {
+        const sheet = source.wb.getWorksheet(sheetName);
+        if (sheet) {
+          copyWorksheet(sheet, outWb, title);
+          continue;
+        }
+      }
+      const data = readStyledSheet(source, sheetName);
       const target = outWb.addWorksheet(title);
-      writeRows(target, rows, 1);
+      writeRows(target, data.rows, 1, { styleRows: data.styleRows });
     }
   }
 }
@@ -603,28 +759,29 @@ function mergeAsSheets(paths, cfg, outWb, usedNames) {
  * @param {import('exceljs').Workbook} outWb
  * @param {Set<string>} usedNames
  */
-function mergeAppend(paths, cfg, outWb, usedNames) {
+async function mergeAppend(paths, cfg, outWb, usedNames) {
   const target = outWb.addWorksheet(uniqueSheetName('병합', usedNames));
   const headerRange = normalizeHeaderRange(cfg.headerRange?.start, cfg.headerRange?.end);
-  /** @type {Array<{ rows: unknown[][], sourceLabel?: string }>} */
+  /** @type {Array<{ rows: unknown[][], styleRows?: Array<Array<import('exceljs').Cell | null>> | null, sourceLabel?: string }>} */
   const chunks = [];
   const total = paths.length;
   for (let i = 0; i < paths.length; i += 1) {
     const filePath = paths[i];
     const base = path.basename(filePath);
     cfg.onProgress?.({ index: i + 1, total, name: base });
-    const wb = readBook(filePath);
-    const names = Array.isArray(wb.SheetNames) ? wb.SheetNames : [];
+    const source = await loadMergeSource(filePath, cfg.cache);
+    const names = source.sheetNames;
     if (!names.length) continue;
     let selected = cfg.sheetScope === SHEET_SCOPE_ALL ? names : [names[0]];
     if (cfg.sheetFilter?.length) {
       selected = matchSheetNames(names, cfg.sheetFilter);
     }
     for (const sheetName of selected) {
-      const rows = prepareAppendRows(sheetToRows(wb, sheetName), headerRange);
-      if (!rows.length) continue;
+      const prepared = prepareAppendStyled(readStyledSheet(source, sheetName), headerRange);
+      if (!prepared.rows.length) continue;
       chunks.push({
-        rows,
+        rows: prepared.rows,
+        styleRows: prepared.styleRows,
         sourceLabel:
           cfg.sheetScope === SHEET_SCOPE_ALL || (cfg.sheetFilter?.length ?? 0) > 0
             ? `${base} / ${sheetName}`
@@ -652,17 +809,17 @@ function mergeAppend(paths, cfg, outWb, usedNames) {
  * @param {import('exceljs').Workbook} outWb
  * @param {Set<string>} usedNames
  */
-function mergeSameName(paths, cfg, outWb, usedNames) {
+async function mergeSameName(paths, cfg, outWb, usedNames) {
   const headerRange = normalizeHeaderRange(cfg.headerRange?.start, cfg.headerRange?.end);
-  /** @type {Map<string, { title: string, chunks: Array<{ rows: unknown[][], sourceLabel?: string }> }>} */
+  /** @type {Map<string, { title: string, chunks: Array<{ rows: unknown[][], styleRows?: Array<Array<import('exceljs').Cell | null>> | null, sourceLabel?: string }> }>} */
   const groups = new Map();
   const total = paths.length;
   for (let i = 0; i < paths.length; i += 1) {
     const filePath = paths[i];
     const base = path.basename(filePath);
     cfg.onProgress?.({ index: i + 1, total, name: base });
-    const wb = readBook(filePath);
-    const names = Array.isArray(wb.SheetNames) ? wb.SheetNames : [];
+    const source = await loadMergeSource(filePath, cfg.cache);
+    const names = source.sheetNames;
     for (const sheetName of names) {
       const key = sheetName.toLowerCase();
       let group = groups.get(key);
@@ -670,9 +827,9 @@ function mergeSameName(paths, cfg, outWb, usedNames) {
         group = { title: sheetName, chunks: [] };
         groups.set(key, group);
       }
-      const rows = prepareAppendRows(sheetToRows(wb, sheetName), headerRange);
-      if (!rows.length) continue;
-      group.chunks.push({ rows, sourceLabel: base });
+      const prepared = prepareAppendStyled(readStyledSheet(source, sheetName), headerRange);
+      if (!prepared.rows.length) continue;
+      group.chunks.push({ rows: prepared.rows, styleRows: prepared.styleRows, sourceLabel: base });
     }
   }
   for (const group of groups.values()) {
@@ -896,7 +1053,7 @@ export async function exportFileSheetSummary(paths, outputPath) {
  * @param {import('exceljs').Workbook} outWb
  * @param {Set<string>} usedNames
  */
-function mergeJoin(paths, cfg, outWb, usedNames) {
+async function mergeJoin(paths, cfg, outWb, usedNames) {
   const keyCol = Math.max(1, Number(cfg.keyCol) || 1);
   const headerRow = Math.max(1, Number(cfg.headerRow) || 1);
   const dataEnd = Math.max(headerRow + 1, Number(cfg.dataEnd) || headerRow + 1);
@@ -905,8 +1062,12 @@ function mergeJoin(paths, cfg, outWb, usedNames) {
 
   /** @type {string[]} */
   const headers = [];
+  /** @type {Array<import('exceljs').Cell | null>} */
+  const headerStyles = [];
   /** @type {Map<string, unknown[]>} */
   const rowMap = new Map();
+  /** @type {Map<string, Array<import('exceljs').Cell | null>>} */
+  const styleMap = new Map();
   /** @type {string[]} */
   const keyOrder = [];
   let width = 0;
@@ -916,20 +1077,25 @@ function mergeJoin(paths, cfg, outWb, usedNames) {
     const base = path.basename(filePath);
     const stem = path.parse(filePath).name || base;
     cfg.onProgress?.({ index: i + 1, total, name: base });
-    const wb = readBook(filePath);
-    const names = Array.isArray(wb.SheetNames) ? wb.SheetNames : [];
+    const source = await loadMergeSource(filePath, cfg.cache);
+    const names = source.sheetNames;
     if (!names.length) continue;
-    const rows = sheetToRows(wb, names[0]);
+    const data = readStyledSheet(source, names[0]);
+    const rows = data.rows;
     if (!rows.length) continue;
 
     const headerSource = Array.isArray(rows[headerRow - 1]) ? rows[headerRow - 1] : [];
+    const headerStyleSource = data.styleRows?.[headerRow - 1] || [];
     const header = headerSource.map((cell) => String(cell ?? ''));
     const bodyStart = headerRow; // 0-based index of first data row
     const bodyEndExclusive = Math.min(rows.length, dataEnd); // dataEnd is 1-based inclusive
     /** @type {unknown[][]} */
     const body = [];
+    /** @type {Array<Array<import('exceljs').Cell | null>>} */
+    const bodyStyles = [];
     for (let r = bodyStart; r < bodyEndExclusive; r += 1) {
       body.push(Array.isArray(rows[r]) ? rows[r] : []);
+      bodyStyles.push(data.styleRows?.[r] || []);
     }
     const colCount = Math.max(
       header.length,
@@ -941,16 +1107,20 @@ function mergeJoin(paths, cfg, outWb, usedNames) {
     if (i === 0) {
       for (let c = 0; c < colCount; c += 1) {
         headers.push(header[c] || `열${c + 1}`);
+        headerStyles.push(headerStyleSource[c] ?? null);
       }
       width = colCount;
-      for (const row of body) {
-        const list = Array.isArray(row) ? row : [];
+      for (let r = 0; r < body.length; r += 1) {
+        const list = Array.isArray(body[r]) ? body[r] : [];
+        const styles = bodyStyles[r] || [];
         const key = String(list[keyIndex] ?? '').trim();
         if (!key) continue;
         if (!rowMap.has(key)) {
           keyOrder.push(key);
           const cells = Array.from({ length: colCount }, (_, c) => list[c] ?? '');
+          const styleCells = Array.from({ length: colCount }, (_, c) => styles[c] ?? null);
           rowMap.set(key, cells);
+          styleMap.set(key, styleCells);
         }
       }
       continue;
@@ -961,52 +1131,65 @@ function mergeJoin(paths, cfg, outWb, usedNames) {
       if (c === keyIndex) continue; // 키 열은 중복 생략
       const label = header[c] || `열${c + 1}`;
       headers.push(`${stem}_${label}`);
+      headerStyles.push(headerStyleSource[c] ?? null);
       width += 1;
     }
 
-    /** @type {Map<string, unknown[]>} */
+    /** @type {Map<string, { list: unknown[], styles: Array<import('exceljs').Cell | null> }>} */
     const other = new Map();
-    for (const row of body) {
-      const list = Array.isArray(row) ? row : [];
+    for (let r = 0; r < body.length; r += 1) {
+      const list = Array.isArray(body[r]) ? body[r] : [];
       const key = String(list[keyIndex] ?? '').trim();
       if (!key) continue;
-      other.set(key, list);
+      other.set(key, { list, styles: bodyStyles[r] || [] });
     }
 
     for (const key of keyOrder) {
       const baseRow = rowMap.get(key);
-      if (!baseRow) continue;
+      const baseStyles = styleMap.get(key);
+      if (!baseRow || !baseStyles) continue;
       while (baseRow.length < startCol) baseRow.push('');
+      while (baseStyles.length < startCol) baseStyles.push(null);
       const match = other.get(key);
       for (let c = 0; c < colCount; c += 1) {
         if (c === keyIndex) continue;
-        baseRow.push(match ? match[c] ?? '' : '');
+        baseRow.push(match ? match.list[c] ?? '' : '');
+        baseStyles.push(match ? match.styles[c] ?? null : null);
       }
       other.delete(key);
     }
 
     // 첫 파일에 없던 키는 아래에 추가
-    for (const [key, list] of other.entries()) {
+    for (const [key, packed] of other.entries()) {
       keyOrder.push(key);
       /** @type {unknown[]} */
       const cells = Array.from({ length: startCol }, () => '');
+      /** @type {Array<import('exceljs').Cell | null>} */
+      const styles = Array.from({ length: startCol }, () => null);
       cells[keyIndex] = key;
+      styles[keyIndex] = packed.styles[keyIndex] ?? null;
       for (let c = 0; c < colCount; c += 1) {
         if (c === keyIndex) continue;
-        cells.push(list[c] ?? '');
+        cells.push(packed.list[c] ?? '');
+        styles.push(packed.styles[c] ?? null);
       }
       rowMap.set(key, cells);
+      styleMap.set(key, styles);
     }
   }
 
   const target = outWb.addWorksheet(uniqueSheetName('조인', usedNames));
-  writeRows(target, [headers], 1);
+  writeRows(target, [headers], 1, { styleRows: [headerStyles] });
   let rowNum = 2;
   for (const key of keyOrder) {
     const cells = rowMap.get(key);
+    const styles = styleMap.get(key) || [];
     if (!cells) continue;
     while (cells.length < headers.length) cells.push('');
-    writeRows(target, [cells.slice(0, headers.length)], rowNum);
+    while (styles.length < headers.length) styles.push(null);
+    writeRows(target, [cells.slice(0, headers.length)], rowNum, {
+      styleRows: [styles.slice(0, headers.length)],
+    });
     rowNum += 1;
   }
 }
@@ -1077,100 +1260,110 @@ export async function runExcelMerge(options) {
   outWb.creator = 'All In One Tools';
   const usedNames = new Set();
   const onProgress = options.onProgress;
+  const cache = createLegacyConvertCache();
 
-  if (mode === MODE_SHEETS) {
-    mergeAsSheets(
-      paths,
-      { sheetScope, sheetNameMode, onProgress },
-      outWb,
-      usedNames,
-    );
-  } else if (mode === MODE_APPEND) {
-    mergeAppend(
-      paths,
-      {
-        sheetScope,
-        keepFirstHeader,
-        addSourceColumn,
-        columnAlign,
-        headerRange,
-        onProgress,
-      },
-      outWb,
-      usedNames,
-    );
-  } else if (mode === MODE_SAME_NAME) {
-    mergeSameName(
-      paths,
-      { keepFirstHeader, addSourceColumn, columnAlign, headerRange, onProgress },
-      outWb,
-      usedNames,
-    );
-  } else if (mode === MODE_NAMED) {
-    if (!sheetFilter.length) {
-      throw new Error('지정할 시트 이름(또는 번호)을 입력해 주세요.');
-    }
-    if (namedAction === NAMED_AS_APPEND) {
-      mergeAppend(
+  try {
+    if (mode === MODE_SHEETS) {
+      await mergeAsSheets(
+        paths,
+        { sheetScope, sheetNameMode, onProgress, cache },
+        outWb,
+        usedNames,
+      );
+    } else if (mode === MODE_APPEND) {
+      await mergeAppend(
         paths,
         {
-          sheetScope: SHEET_SCOPE_ALL,
+          sheetScope,
           keepFirstHeader,
           addSourceColumn,
           columnAlign,
           headerRange,
-          sheetFilter,
           onProgress,
+          cache,
         },
         outWb,
         usedNames,
       );
-    } else {
-      mergeAsSheets(
+    } else if (mode === MODE_SAME_NAME) {
+      await mergeSameName(
+        paths,
+        { keepFirstHeader, addSourceColumn, columnAlign, headerRange, onProgress, cache },
+        outWb,
+        usedNames,
+      );
+    } else if (mode === MODE_NAMED) {
+      if (!sheetFilter.length) {
+        throw new Error('지정할 시트 이름(또는 번호)을 입력해 주세요.');
+      }
+      if (namedAction === NAMED_AS_APPEND) {
+        await mergeAppend(
+          paths,
+          {
+            sheetScope: SHEET_SCOPE_ALL,
+            keepFirstHeader,
+            addSourceColumn,
+            columnAlign,
+            headerRange,
+            sheetFilter,
+            onProgress,
+            cache,
+          },
+          outWb,
+          usedNames,
+        );
+      } else {
+        await mergeAsSheets(
+          paths,
+          {
+            sheetScope: SHEET_SCOPE_ALL,
+            sheetNameMode: NAME_FILE_SHEET,
+            sheetFilter,
+            onProgress,
+            cache,
+          },
+          outWb,
+          usedNames,
+        );
+      }
+    } else if (mode === MODE_JOIN) {
+      await mergeJoin(
         paths,
         {
-          sheetScope: SHEET_SCOPE_ALL,
-          sheetNameMode: NAME_FILE_SHEET,
-          sheetFilter,
+          keyCol: keyRange.keyCol,
+          headerRow: keyRange.headerRow,
+          dataEnd: keyRange.dataEnd,
           onProgress,
+          cache,
+        },
+        outWb,
+        usedNames,
+      );
+    } else if (mode === MODE_FOLDER) {
+      const folderRoot = commonParentDir(paths);
+      await mergeAsSheets(
+        paths,
+        {
+          sheetScope,
+          sheetNameMode: sheetNameMode === NAME_SHEET ? NAME_FILE_SHEET : sheetNameMode,
+          folderRoot,
+          onProgress,
+          cache,
         },
         outWb,
         usedNames,
       );
     }
-  } else if (mode === MODE_JOIN) {
-    mergeJoin(
-      paths,
-      {
-        keyCol: keyRange.keyCol,
-        headerRow: keyRange.headerRow,
-        dataEnd: keyRange.dataEnd,
-        onProgress,
-      },
-      outWb,
-      usedNames,
-    );
-  } else if (mode === MODE_FOLDER) {
-    const folderRoot = commonParentDir(paths);
-    mergeAsSheets(
-      paths,
-      {
-        sheetScope,
-        sheetNameMode: sheetNameMode === NAME_SHEET ? NAME_FILE_SHEET : sheetNameMode,
-        folderRoot,
-        onProgress,
-      },
-      outWb,
-      usedNames,
-    );
-  }
 
-  if (outWb.worksheets.length === 0) {
-    throw new Error('병합할 시트가 없습니다. 시트 이름·필터를 확인해 주세요.');
-  }
+    if (outWb.worksheets.length === 0) {
+      throw new Error('병합할 시트가 없습니다. 시트 이름·필터를 확인해 주세요.');
+    }
 
-  for (const sheet of outWb.worksheets) {
-    applyGridBorders(sheet);
+    for (const sheet of outWb.worksheets) {
+      applyGridBordersIfBare(sheet);
+    }
+  } finally {
+    cache.cleanup();
   }
 
   const outDir = path.dirname(outputPath);

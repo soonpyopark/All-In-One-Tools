@@ -18,8 +18,11 @@ export const projectRoot = path.resolve(__dirname, '..');
 /** Final artifacts land here. */
 export const RELEASE_DIR = path.join(projectRoot, 'release');
 
-/** electron-builder unpack output (intermediate). */
-export const STAGING_DIR = path.join(projectRoot, '.dist-build');
+/** electron-builder unpack output (intermediate). Cursor 등이 잠그면 ALLTOOLS_STAGING_DIR 로 바꿀 수 있습니다. */
+const stagingName = String(process.env.ALLTOOLS_STAGING_DIR || '.dist-build').trim() || '.dist-build';
+export const STAGING_DIR = path.isAbsolute(stagingName)
+  ? stagingName
+  : path.join(projectRoot, stagingName);
 
 export { APP_FILE_NAME, APP_GIT_TAG, APP_NAME, APP_USER_MODEL_ID, APP_VERSION, formatBuildTimestamp };
 

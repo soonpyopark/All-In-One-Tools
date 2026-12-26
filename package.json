@@ -1,7 +1,7 @@
 {
   "name": "all-tools",
   "productName": "AllTools",
-  "version": "1.0.2-9",
+  "version": "1.0.3-0",
   "description": "All-Tools: Electron app with video-to-GIF conversion and extensible tools.",
   "main": "main.js",
   "type": "module",
@@ -37,7 +37,7 @@
     "png-to-ico": "^3.0.2",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

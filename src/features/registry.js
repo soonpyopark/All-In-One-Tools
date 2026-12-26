@@ -109,7 +109,7 @@ export const FEATURES = [
     label: '엑셀 파일 병합',
     icon: '📗',
     description:
-      '여러 Excel 파일을 시트로 모으거나, 하나의 시트에 아래로 이어 붙여 .xlsx 로 저장합니다.',
+      '여러 Excel 파일을 시트로 모으거나, 하나의 시트에 아래로 이어 붙여 .xlsx 로 저장합니다. 원본 서식을 유지합니다.',
     color: ['#4ade80', '#16a34a'],
     component: ExcelMergePage,
   },
