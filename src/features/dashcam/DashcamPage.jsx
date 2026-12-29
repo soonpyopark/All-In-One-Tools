@@ -16,6 +16,7 @@ import {
   clampAutoStartDelaySec,
   clampSegmentSeconds,
   clampStorageGb,
+  formatDashcamTimestamp,
 } from '../../../shared/dashcamConstants.js';
 import {
   Badge,
@@ -135,11 +136,15 @@ export default function DashcamPage({ featureId } = {}) {
   const [maxStorageGb, setMaxStorageGb] = useState(STORAGE_DEFAULT_GB);
   const [autoStartOnLaunch, setAutoStartOnLaunch] = useState(false);
   const [autoStartDelaySec, setAutoStartDelaySec] = useState(AUTO_START_DELAY_DEFAULT_SEC);
+  const [timestampOverlay, setTimestampOverlay] = useState(true);
+  const [clockText, setClockText] = useState(() => formatDashcamTimestamp());
   const [status, setStatus] = useState(/** @type {any} */ (null));
   const [recordings, setRecordings] = useState(/** @type {any[]} */ ([]));
   const [busy, setBusy] = useState(false);
   const [previewOn, setPreviewOn] = useState(false);
   const [loadNote, setLoadNote] = useState('');
+  /** 저장된 설정을 읽기 전에는 기본값으로 덮어쓰지 않는다. */
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
 
   const recording =
     status?.state === 'recording' || status?.state === 'starting' || status?.state === 'stopping';
@@ -211,9 +216,11 @@ export default function DashcamPage({ featureId } = {}) {
         setAutoStartDelaySec(
           clampAutoStartDelaySec(prefs.autoStartDelaySec ?? AUTO_START_DELAY_DEFAULT_SEC),
         );
+        setTimestampOverlay(prefs.timestampOverlay !== false);
       } catch {
         // ignore
       }
+      setPrefsLoaded(true);
       await refreshDevices();
       await refreshStatus();
       await refreshRecordings();
@@ -222,6 +229,39 @@ export default function DashcamPage({ featureId } = {}) {
       void stopPreview();
     };
   }, []);
+
+  // 자동 녹화는 저장된 값을 쓰므로, 녹화를 누르지 않아도 바꾼 설정을 바로 저장한다.
+  useEffect(() => {
+    if (!prefsLoaded) return undefined;
+    const timer = window.setTimeout(() => {
+      void api('dashcam.setPrefs', {
+        videoDevice,
+        audioDevice,
+        outputDir,
+        segmentSeconds: clampSegmentSeconds(segmentMinutes * 60),
+        maxStorageGb: clampStorageGb(maxStorageGb),
+        autoStartDelaySec: clampAutoStartDelaySec(autoStartDelaySec),
+        timestampOverlay,
+      }).catch(() => undefined);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [
+    prefsLoaded,
+    videoDevice,
+    audioDevice,
+    outputDir,
+    segmentMinutes,
+    maxStorageGb,
+    autoStartDelaySec,
+    timestampOverlay,
+  ]);
+
+  useEffect(() => {
+    if (!previewOn || !timestampOverlay) return undefined;
+    setClockText(formatDashcamTimestamp());
+    const timer = window.setInterval(() => setClockText(formatDashcamTimestamp()), 250);
+    return () => window.clearInterval(timer);
+  }, [previewOn, timestampOverlay]);
 
   useEffect(() => {
     if (!recording) return undefined;
@@ -320,6 +360,7 @@ export default function DashcamPage({ featureId } = {}) {
         maxStorageGb: clampStorageGb(maxStorageGb),
         autoStartOnLaunch,
         autoStartDelaySec: clampAutoStartDelaySec(autoStartDelaySec),
+        timestampOverlay,
       });
       setStatus(res.status);
       void refreshRecordings(outputDir);
@@ -420,7 +461,10 @@ export default function DashcamPage({ featureId } = {}) {
               </select>
             </Field>
 
-            <Field label="저장 폴더" hint="분할된 녹화 파일이 이 폴더에 쌓입니다.">
+            <Field
+              label="저장 폴더"
+              hint="분할된 녹화 파일이 이 폴더에 쌓입니다. 파일 이름은 rec_20261229_203558.mp4 처럼 그 파일의 녹화 시작 날짜와 시각입니다."
+            >
               <div className="flex flex-wrap gap-2">
                 <input
                   className={`${inputClass} min-w-[16rem] flex-1`}
@@ -476,8 +520,16 @@ export default function DashcamPage({ featureId } = {}) {
             </Field>
 
             <ToggleRow
+              label="녹화 화면에 현재 시간 표시"
+              hint="영상 우측 하단에 2026.12.28.(mon) 09:03:02 형식으로 시간을 넣어 녹화합니다."
+              checked={timestampOverlay}
+              disabled={busy || recording}
+              onChange={setTimestampOverlay}
+            />
+
+            <ToggleRow
               label="앱 시작 시 자동 녹화"
-              hint="켜 두면 프로그램을 실행할 때 저장된 장치·설정으로 녹화를 시작합니다. Windows 시작 시 앱 실행은 환경설정에서 따로 켜 주세요."
+              hint="켜 두면 프로그램을 실행할 때 이 화면의 장치·저장 폴더·분할 시간·용량으로 녹화를 시작합니다(바꾸면 바로 저장). Windows 시작 시 앱 실행은 환경설정에서 따로 켜 주세요."
               checked={autoStartOnLaunch}
               disabled={busy || recording}
               onChange={(checked) => {
@@ -521,13 +573,20 @@ export default function DashcamPage({ featureId } = {}) {
 
         <Section title="미리보기 · 녹화">
           <div className="space-y-4">
-            <div className="overflow-hidden rounded-md border border-slate-200 bg-slate-900">
-              <video
-                ref={videoRef}
-                className="mx-auto max-h-72 w-full bg-black object-contain"
-                muted
-                playsInline
-              />
+            <div className="flex justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-900">
+              <div className="relative">
+                <video
+                  ref={videoRef}
+                  className="block h-72 max-w-full bg-black object-contain"
+                  muted
+                  playsInline
+                />
+                {previewOn && timestampOverlay ? (
+                  <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-black/40 px-1.5 py-0.5 font-mono text-xs text-white">
+                    {clockText}
+                  </span>
+                ) : null}
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {!previewOn ? (

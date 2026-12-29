@@ -46,6 +46,20 @@ export function clampAutoStartDelaySec(value) {
   );
 }
 
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/**
+ * 녹화 화면 시간 표시. 예: `2026.12.28.(mon) 09:03:02` — 항상 같은 길이.
+ * @param {Date} [date]
+ */
+export function formatDashcamTimestamp(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return (
+    `${date.getFullYear()}.${p(date.getMonth() + 1)}.${p(date.getDate())}.` +
+    `(${WEEKDAYS[date.getDay()]}) ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`
+  );
+}
+
 /**
  * @param {Record<string, unknown>} [raw]
  */
@@ -59,5 +73,6 @@ export function normalizeDashcamOptions(raw = {}) {
     maxStorageGb: clampStorageGb(src.maxStorageGb),
     autoStartOnLaunch: Boolean(src.autoStartOnLaunch),
     autoStartDelaySec: clampAutoStartDelaySec(src.autoStartDelaySec),
+    timestampOverlay: src.timestampOverlay === undefined ? true : Boolean(src.timestampOverlay),
   };
 }

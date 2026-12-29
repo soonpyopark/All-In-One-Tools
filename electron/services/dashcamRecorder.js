@@ -9,6 +9,7 @@ import {
   AUTO_START_DELAY_DEFAULT_SEC,
   clampSegmentSeconds,
   clampStorageGb,
+  formatDashcamTimestamp,
   normalizeDashcamOptions,
   SEGMENT_DEFAULT_SECONDS,
   STORAGE_DEFAULT_GB,
@@ -26,6 +27,7 @@ const RECORDING_EXTS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.webm']);
  *   maxStorageGb: number,
  *   autoStartOnLaunch: boolean,
  *   autoStartDelaySec: number,
+ *   timestampOverlay: boolean,
  * }} DashcamPrefs
  *
  * @typedef {{
@@ -50,6 +52,8 @@ let child = null;
 let controller = null;
 /** @type {ReturnType<typeof setInterval> | null} */
 let pruneTimer = null;
+/** @type {{ fd: number, timer: ReturnType<typeof setInterval> } | null} */
+let clockOverlay = null;
 /** @type {DashcamStatus} */
 let status = idleStatus();
 
@@ -236,10 +240,60 @@ export function pruneRecordings(dir, maxStorageGb) {
   return { deleted, bytesUsed: Math.max(0, bytesUsed) };
 }
 
-function stamp() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+/** drawtext 옵션 값용 경로 (`C:\a\b` → `C\:/a/b`) */
+function drawtextPath(filePath) {
+  return filePath.replace(/\\/g, '/').replace(/:/g, '\\:');
+}
+
+function overlayFontFile() {
+  const fontsDir = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
+  for (const name of ['consola.ttf', 'arial.ttf', 'malgun.ttf']) {
+    const full = path.join(fontsDir, name);
+    if (fs.existsSync(full)) return full;
+  }
+  return '';
+}
+
+/**
+ * 녹화 화면 우측 하단 시간 표시를 시작하고 drawtext 필터를 돌려준다.
+ * ffmpeg 가 매 프레임 다시 읽으므로, 파일을 비우지 않고 같은 길이로 제자리 덮어쓴다.
+ * @returns {string}
+ */
+function startClockOverlay() {
+  stopClockOverlay();
+  const file = statePath('dashcam', 'overlay-time.txt');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, formatDashcamTimestamp(), 'utf8');
+  const fd = fs.openSync(file, 'r+');
+  const timer = setInterval(() => {
+    try {
+      fs.writeSync(fd, Buffer.from(formatDashcamTimestamp(), 'utf8'), 0, undefined, 0);
+    } catch {
+      // ignore
+    }
+  }, 200);
+  clockOverlay = { fd, timer };
+
+  const font = overlayFontFile();
+  return [
+    'drawtext=',
+    font ? `fontfile='${drawtextPath(font)}':` : '',
+    `textfile='${drawtextPath(file)}':reload=1:`,
+    'fontcolor=white:fontsize=28:borderw=2:bordercolor=black@0.8:',
+    'box=1:boxcolor=black@0.35:boxborderw=6:',
+    'x=w-tw-20:y=h-th-20',
+  ].join('');
+}
+
+function stopClockOverlay() {
+  if (!clockOverlay) return;
+  clearInterval(clockOverlay.timer);
+  try {
+    fs.closeSync(clockOverlay.fd);
+  } catch {
+    // ignore
+  }
+  clockOverlay = null;
 }
 
 /**
@@ -262,7 +316,9 @@ export async function startDashcam(raw = {}) {
   const segmentSeconds = clampSegmentSeconds(prefs.segmentSeconds);
   const maxStorageGb = clampStorageGb(prefs.maxStorageGb);
   const sessionId = randomUUID();
-  const pattern = path.join(outputDir, `rec_${stamp()}_%03d.mp4`);
+  // 구간마다 그 구간의 녹화 시작 시각(로컬)으로 이름을 붙인다. 예: rec_20261228_091302.mp4
+  // ffmpeg strftime 은 경로에 한글이 있으면 실패하므로, 저장 폴더를 cwd 로 두고 파일명만 넘긴다.
+  const pattern = 'rec_%Y%m%d_%H%M%S.mp4';
 
   let ffmpegPath;
   try {
@@ -287,13 +343,18 @@ export async function startDashcam(raw = {}) {
     '256M',
     '-i',
     dshowInput,
+  ];
+  if (prefs.timestampOverlay) {
+    args.push('-vf', startClockOverlay());
+  }
+  args.push(
     '-c:v',
     'libx264',
     '-preset',
     'veryfast',
     '-pix_fmt',
     'yuv420p',
-  ];
+  );
   if (prefs.audioDevice) {
     args.push('-c:a', 'aac', '-b:a', '128k');
   } else {
@@ -307,7 +368,7 @@ export async function startDashcam(raw = {}) {
     '-reset_timestamps',
     '1',
     '-strftime',
-    '0',
+    '1',
     pattern,
   );
 
@@ -321,7 +382,7 @@ export async function startDashcam(raw = {}) {
     maxStorageGb,
     videoDevice: prefs.videoDevice,
     audioDevice: prefs.audioDevice,
-    currentFile: pattern,
+    currentFile: '',
     filesWritten: 0,
     error: '',
   };
@@ -334,6 +395,7 @@ export async function startDashcam(raw = {}) {
 
   try {
     child = spawn(ffmpegPath, args, {
+      cwd: outputDir,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -342,6 +404,7 @@ export async function startDashcam(raw = {}) {
     status.error = err instanceof Error ? err.message : String(err);
     child = null;
     controller = null;
+    stopClockOverlay();
     throw new Error(status.error);
   }
 
@@ -359,7 +422,7 @@ export async function startDashcam(raw = {}) {
     // Opening '...' for writing 로 현재 세그먼트 추적
     const openMatch = chunk.match(/Opening '([^']+\.mp4)' for writing/i);
     if (openMatch) {
-      status.currentFile = openMatch[1];
+      status.currentFile = path.resolve(outputDir, openMatch[1]);
       status.filesWritten += 1;
       pruneRecordings(outputDir, maxStorageGb);
     }
@@ -488,6 +551,7 @@ function cleanupProcess() {
     clearInterval(pruneTimer);
     pruneTimer = null;
   }
+  stopClockOverlay();
   child = null;
   controller = null;
   status.startedAt = status.startedAt; // keep elapsed
