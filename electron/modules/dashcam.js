@@ -8,6 +8,7 @@ import {
   getDefaultOutputDir,
   listDshowDevices,
   listRecordings,
+  recoverDashcamRecordings,
   startDashcam,
   stopDashcam,
   updateDashcamPrefs,
@@ -55,6 +56,15 @@ export function register() {
   });
 
   defineApi('dashcam.status', () => ({ status: getDashcamStatus() }));
+
+  defineApi('dashcam.recover', async (body) => {
+    try {
+      const dir = typeof body?.outputDir === 'string' ? body.outputDir : undefined;
+      return await recoverDashcamRecordings(dir);
+    } catch (err) {
+      throw new ApiError(err instanceof Error ? err.message : String(err));
+    }
+  });
 
   defineApi('dashcam.listRecordings', (body) => {
     try {

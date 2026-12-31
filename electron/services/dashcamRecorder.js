@@ -16,7 +16,7 @@ import {
 } from '../../shared/dashcamConstants.js';
 
 const PREFS_FILE = () => statePath('dashcam.json');
-const RECORDING_EXTS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.webm']);
+const RECORDING_EXTS = new Set(['.mp4', '.ts', '.mkv', '.avi', '.mov', '.webm']);
 
 /**
  * @typedef {{
@@ -52,8 +52,22 @@ let child = null;
 let controller = null;
 /** @type {ReturnType<typeof setInterval> | null} */
 let pruneTimer = null;
-/** @type {{ fd: number, timer: ReturnType<typeof setInterval> } | null} */
+/** @type {{ fd: number, timer: ReturnType<typeof setInterval>, file: string } | null} */
 let clockOverlay = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let rotateTimer = null;
+/** @type {DashcamPrefs | null} */
+let sessionPrefs = null;
+/** @type {string} */
+let sessionFfmpegPath = '';
+/** @type {string} */
+let activeTsPath = '';
+/** 구간을 넘기려고 ffmpeg 를 멈추는 중이면 close 를 오류로 보지 않는다. */
+let rotating = false;
+/** @type {Promise<unknown> | null} */
+let recoverLock = null;
+/** @type {Promise<DashcamStatus> | null} */
+let stopLock = null;
 /** @type {DashcamStatus} */
 let status = idleStatus();
 
@@ -198,11 +212,15 @@ export function listRecordings(dir) {
       if (!st.isFile()) return null;
       const ext = path.extname(name).toLowerCase();
       if (!RECORDING_EXTS.has(ext)) return null;
+      const recordingNow =
+        Boolean(activeTsPath) && path.resolve(full) === path.resolve(activeTsPath);
       return {
         name,
         path: full,
         size: st.size,
         mtime: st.mtimeMs,
+        broken: recordingNow ? false : isBrokenRecording(full, ext, st.size),
+        pending: ext === '.ts',
       };
     })
     .filter(Boolean)
@@ -260,7 +278,7 @@ function overlayFontFile() {
  * @returns {string}
  */
 function startClockOverlay() {
-  stopClockOverlay();
+  if (clockOverlay) return clockOverlayFilter();
   const file = statePath('dashcam', 'overlay-time.txt');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, formatDashcamTimestamp(), 'utf8');
@@ -272,8 +290,12 @@ function startClockOverlay() {
       // ignore
     }
   }, 200);
-  clockOverlay = { fd, timer };
+  clockOverlay = { fd, timer, file };
+  return clockOverlayFilter();
+}
 
+function clockOverlayFilter() {
+  const file = clockOverlay?.file || statePath('dashcam', 'overlay-time.txt');
   const font = overlayFontFile();
   return [
     'drawtext=',
@@ -283,6 +305,212 @@ function startClockOverlay() {
     'box=1:boxcolor=black@0.35:boxborderw=6:',
     'x=w-tw-20:y=h-th-20',
   ].join('');
+}
+
+/** 녹화 구간 파일 이름. 예: rec_20261231_092600 */
+function recordingBaseName(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `rec_${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}_${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
+}
+
+/**
+ * MP4 에 재생용 색인(moov) 또는 조각(moof)이 있는지 본다.
+ * 갑자기 끊긴 일반 MP4 는 mdat 만 있고 moov 가 없다.
+ * @param {string} filePath
+ */
+function mp4HasIndex(filePath) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const size = fs.fstatSync(fd).size;
+    const buf = Buffer.alloc(16);
+    let offset = 0;
+    while (offset + 8 <= size) {
+      fs.readSync(fd, buf, 0, 8, offset);
+      let boxSize = buf.readUInt32BE(0);
+      const type = buf.toString('ascii', 4, 8);
+      let header = 8;
+      if (boxSize === 1) {
+        if (offset + 16 > size) return false;
+        fs.readSync(fd, buf, 0, 8, offset + 8);
+        const big = buf.readBigUInt64BE(0);
+        if (big > BigInt(Number.MAX_SAFE_INTEGER)) return false;
+        boxSize = Number(big);
+        header = 16;
+      } else if (boxSize === 0) {
+        boxSize = size - offset;
+      }
+      if (boxSize < header) return false;
+      if (type === 'moov' || type === 'moof') return true;
+      if (offset + boxSize > size) return false;
+      offset += boxSize;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * @param {string} filePath
+ * @param {string} ext
+ * @param {number} size
+ */
+function isBrokenRecording(filePath, ext, size) {
+  if (size <= 0) return true;
+  if (ext === '.mp4') return !mp4HasIndex(filePath);
+  return false;
+}
+
+/**
+ * 완료된 TS 를 같은 이름의 MP4 로 옮긴다. 성공하면 TS 를 지운다.
+ * @param {string} tsPath
+ */
+async function remuxTsToMp4(tsPath) {
+  const source = path.resolve(tsPath);
+  if (!fs.existsSync(source)) return '';
+  const stat = fs.statSync(source);
+  if (!stat.isFile() || stat.size <= 0) {
+    try {
+      fs.unlinkSync(source);
+    } catch {
+      // ignore
+    }
+    return '';
+  }
+  const mp4Path = source.replace(/\.ts$/i, '.mp4');
+  if (fs.existsSync(mp4Path) && mp4HasIndex(mp4Path)) {
+    try {
+      fs.unlinkSync(source);
+    } catch {
+      // ignore
+    }
+    return mp4Path;
+  }
+  let ffmpegPath;
+  try {
+    ffmpegPath = resolveFfmpegBinary().path;
+  } catch (err) {
+    console.warn('[dashcam] TS 변환용 ffmpeg 없음:', err);
+    return '';
+  }
+  const tempPath = `${mp4Path}.partial`;
+  try {
+    const result = await runFfmpeg(ffmpegPath, [
+      '-hide_banner',
+      '-y',
+      '-i',
+      source,
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      tempPath,
+    ]);
+    if (result.code !== 0 || !fs.existsSync(tempPath) || !mp4HasIndex(tempPath)) {
+      throw new Error(result.stderr.trim() || 'TS 변환 실패');
+    }
+    fs.renameSync(tempPath, mp4Path);
+    fs.unlinkSync(source);
+    return mp4Path;
+  } catch (err) {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // ignore
+    }
+    console.warn('[dashcam] TS → MP4 변환 실패:', source, err);
+    return '';
+  }
+}
+
+/**
+ * 색인이 없는 MP4 를 다시 저장해 본다. 예전 녹화 방식이 끊긴 파일은 실패할 수 있다.
+ * @param {string} mp4Path
+ */
+async function tryRepairMp4(mp4Path) {
+  if (mp4HasIndex(mp4Path)) return true;
+  let ffmpegPath;
+  try {
+    ffmpegPath = resolveFfmpegBinary().path;
+  } catch {
+    return false;
+  }
+  const tempPath = `${mp4Path}.partial`;
+  try {
+    const result = await runFfmpeg(ffmpegPath, [
+      '-hide_banner',
+      '-y',
+      '-err_detect',
+      'ignore_err',
+      '-i',
+      mp4Path,
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      tempPath,
+    ]);
+    if (result.code !== 0 || !fs.existsSync(tempPath) || !mp4HasIndex(tempPath)) return false;
+    fs.renameSync(tempPath, mp4Path);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * 끊긴 녹화를 재생 가능한 MP4 로 마무리한다. 녹화 중인 TS 는 건드리지 않는다.
+ * @param {string} [dir]
+ */
+export async function recoverDashcamRecordings(dir) {
+  if (recoverLock) return recoverLock;
+  recoverLock = recoverDashcamRecordingsNow(dir).finally(() => {
+    recoverLock = null;
+  });
+  return recoverLock;
+}
+
+/** @param {string} [dir] */
+async function recoverDashcamRecordingsNow(dir) {
+  const folder = path.resolve(String(dir || getDashcamPrefs().outputDir || defaultOutputDir()));
+  if (!fs.existsSync(folder)) return { recovered: [], failed: [] };
+  /** @type {string[]} */
+  const recovered = [];
+  /** @type {string[]} */
+  const failed = [];
+  for (const name of fs.readdirSync(folder)) {
+    const full = path.join(folder, name);
+    let st;
+    try {
+      st = fs.statSync(full);
+    } catch {
+      continue;
+    }
+    if (!st.isFile()) continue;
+    const ext = path.extname(name).toLowerCase();
+    if (ext === '.ts') {
+      if (activeTsPath && path.resolve(full) === path.resolve(activeTsPath)) continue;
+      const mp4 = await remuxTsToMp4(full);
+      if (mp4) recovered.push(mp4);
+      else if (fs.existsSync(full)) failed.push(full);
+      continue;
+    }
+    if (ext === '.mp4' && !mp4HasIndex(full)) {
+      const ok = await tryRepairMp4(full);
+      if (ok) recovered.push(full);
+      else failed.push(full);
+    }
+  }
+  return { recovered, failed };
 }
 
 function stopClockOverlay() {
@@ -297,37 +525,10 @@ function stopClockOverlay() {
 }
 
 /**
- * @param {Record<string, unknown>} raw
+ * @param {DashcamPrefs} prefs
+ * @param {string} outputPath
  */
-export async function startDashcam(raw = {}) {
-  if (process.platform !== 'win32') {
-    throw new Error('USB 카메라 녹화는 Windows에서만 사용할 수 있습니다.');
-  }
-  if (status.state === 'recording' || status.state === 'starting') {
-    throw new Error('이미 녹화가 진행 중입니다.');
-  }
-
-  const prefs = await updateDashcamPrefs(normalizeDashcamOptions({ ...getDashcamPrefs(), ...raw }));
-  if (!prefs.videoDevice) throw new Error('비디오 장치를 선택해 주세요.');
-
-  const outputDir = path.resolve(prefs.outputDir || defaultOutputDir());
-  fs.mkdirSync(outputDir, { recursive: true });
-
-  const segmentSeconds = clampSegmentSeconds(prefs.segmentSeconds);
-  const maxStorageGb = clampStorageGb(prefs.maxStorageGb);
-  const sessionId = randomUUID();
-  // 구간마다 그 구간의 녹화 시작 시각(로컬)으로 이름을 붙인다. 예: rec_20261228_091302.mp4
-  // ffmpeg strftime 은 경로에 한글이 있으면 실패하므로, 저장 폴더를 cwd 로 두고 파일명만 넘긴다.
-  const pattern = 'rec_%Y%m%d_%H%M%S.mp4';
-
-  let ffmpegPath;
-  try {
-    ffmpegPath = resolveFfmpegBinary().path;
-  } catch (err) {
-    throw new Error(err instanceof Error ? err.message : String(err));
-  }
-
-  // spawn 인자로는 따옴표 없이 video=이름:audio=이름 (한 인자 문자열)
+function buildRecordArgs(prefs, outputPath) {
   const clean = (name) => String(name).replace(/"/g, '').trim();
   const dshowInput = prefs.audioDevice
     ? `video=${clean(prefs.videoDevice)}:audio=${clean(prefs.audioDevice)}`
@@ -347,33 +548,183 @@ export async function startDashcam(raw = {}) {
   if (prefs.timestampOverlay) {
     args.push('-vf', startClockOverlay());
   }
-  args.push(
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-pix_fmt',
-    'yuv420p',
-  );
+  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p');
   if (prefs.audioDevice) {
     args.push('-c:a', 'aac', '-b:a', '128k');
   } else {
     args.push('-an');
   }
-  args.push(
-    '-f',
-    'segment',
-    '-segment_time',
-    String(segmentSeconds),
-    '-reset_timestamps',
-    '1',
-    '-strftime',
-    '1',
-    pattern,
-  );
+  // segment muxer 는 구간이 끝나기 전까지 파일을 비워 두므로, 끊기면 통째로 사라진다.
+  // TS 는 녹화 중에도 바로 기록되고, 강제 종료 뒤에도 재생·MP4 변환이 된다.
+  args.push('-flush_packets', '1', '-f', 'mpegts', outputPath);
+  return args;
+}
 
+/**
+ * @param {import('node:child_process').ChildProcessWithoutNullStreams} proc
+ * @param {number} [timeoutMs]
+ */
+function waitForFfmpegExit(proc, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    if (proc.exitCode != null) {
+      resolve(undefined);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        // ignore
+      }
+      resolve(undefined);
+    }, timeoutMs);
+    proc.once('close', () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    });
+  });
+}
+
+/** @param {import('node:child_process').ChildProcessWithoutNullStreams} proc */
+function requestFfmpegStop(proc) {
+  try {
+    proc.stdin?.write('q');
+  } catch {
+    // ignore
+  }
+}
+
+function scheduleRotate() {
+  if (rotateTimer) clearTimeout(rotateTimer);
+  const seconds = status.segmentSeconds || SEGMENT_DEFAULT_SECONDS;
+  rotateTimer = setTimeout(() => {
+    void rotateSegment();
+  }, seconds * 1000);
+}
+
+/**
+ * 한 구간을 TS 로 연다.
+ * @param {{ waitReady?: boolean }} [opts]
+ */
+async function spawnSegment(opts = {}) {
+  const prefs = sessionPrefs;
+  if (!prefs) throw new Error('녹화 설정이 없습니다.');
+  const outputDir = status.outputDir;
+  const tsPath = path.join(outputDir, `${recordingBaseName()}.ts`);
+  activeTsPath = tsPath;
+  status.currentFile = tsPath;
+  status.filesWritten += 1;
+
+  let stderrBuf = '';
+  const proc = spawn(sessionFfmpegPath, buildRecordArgs(prefs, tsPath), {
+    cwd: outputDir,
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  child = proc;
+
+  proc.stderr.on('data', (buf) => {
+    stderrBuf += String(buf);
+    if (stderrBuf.length > 32_000) stderrBuf = stderrBuf.slice(-24_000);
+  });
+
+  proc.on('error', (err) => {
+    if (child !== proc) return;
+    status.state = 'error';
+    status.error =
+      err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT'
+        ? 'ffmpeg 실행 파일을 찾을 수 없습니다. 환경설정에서 폴더를 지정해 주세요.'
+        : err instanceof Error
+          ? err.message
+          : String(err);
+    child = null;
+  });
+
+  proc.on('close', (code) => {
+    if (child !== proc) return;
+    child = null;
+    if (rotating || status.state === 'stopping') return;
+    if (status.state === 'recording' || status.state === 'starting') {
+      const codeNum = typeof code === 'number' ? code : 1;
+      const signed = codeNum > 0xffff ? codeNum - 0x100000000 : codeNum;
+      if (signed !== 0) {
+        status.state = 'error';
+        status.error = formatDashcamFfmpegFailure(stderrBuf, signed);
+      } else {
+        status.state = 'idle';
+      }
+      const finishedTs = activeTsPath;
+      activeTsPath = '';
+      cleanupProcess();
+      void remuxTsToMp4(finishedTs).finally(() => {
+        if (status.outputDir) pruneRecordings(status.outputDir, status.maxStorageGb);
+      });
+    }
+  });
+
+  if (opts.waitReady) {
+    const earlyFail = await waitForEarlyDashcamFailure(proc, () => stderrBuf, 2200);
+    if (earlyFail) throw new Error(earlyFail);
+  }
+}
+
+async function rotateSegment() {
+  if (status.state !== 'recording' || rotating) return;
+  rotating = true;
+  const proc = child;
+  const finishedTs = activeTsPath;
+  try {
+    if (proc) {
+      requestFfmpegStop(proc);
+      await waitForFfmpegExit(proc);
+    }
+    child = null;
+    activeTsPath = '';
+    if (finishedTs) await remuxTsToMp4(finishedTs);
+    if (status.state !== 'recording') return;
+    await spawnSegment();
+    scheduleRotate();
+    if (status.outputDir) pruneRecordings(status.outputDir, status.maxStorageGb);
+  } catch (err) {
+    status.state = 'error';
+    status.error = err instanceof Error ? err.message : String(err);
+    cleanupProcess();
+  } finally {
+    rotating = false;
+  }
+}
+
+/**
+ * @param {Record<string, unknown>} raw
+ */
+export async function startDashcam(raw = {}) {
+  if (process.platform !== 'win32') {
+    throw new Error('USB 카메라 녹화는 Windows에서만 사용할 수 있습니다.');
+  }
+  if (status.state === 'recording' || status.state === 'starting') {
+    throw new Error('이미 녹화가 진행 중입니다.');
+  }
+
+  const prefs = await updateDashcamPrefs(normalizeDashcamOptions({ ...getDashcamPrefs(), ...raw }));
+  if (!prefs.videoDevice) throw new Error('비디오 장치를 선택해 주세요.');
+
+  const outputDir = path.resolve(prefs.outputDir || defaultOutputDir());
+  fs.mkdirSync(outputDir, { recursive: true });
+  await recoverDashcamRecordings(outputDir);
+
+  const segmentSeconds = clampSegmentSeconds(prefs.segmentSeconds);
+  const maxStorageGb = clampStorageGb(prefs.maxStorageGb);
+
+  try {
+    sessionFfmpegPath = resolveFfmpegBinary().path;
+  } catch (err) {
+    throw new Error(err instanceof Error ? err.message : String(err));
+  }
+
+  sessionPrefs = prefs;
+  rotating = false;
   status = {
-    id: sessionId,
+    id: randomUUID(),
     state: 'starting',
     startedAt: Date.now(),
     elapsedSec: 0,
@@ -390,79 +741,32 @@ export async function startDashcam(raw = {}) {
   controller = new AbortController();
   pruneRecordings(outputDir, maxStorageGb);
 
-  /** ffmpeg stderr 누적 (실패 시 안내용) */
-  let stderrBuf = '';
-
   try {
-    child = spawn(ffmpegPath, args, {
-      cwd: outputDir,
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    await spawnSegment({ waitReady: true });
   } catch (err) {
     status.state = 'error';
     status.error = err instanceof Error ? err.message : String(err);
+    const proc = child;
+    const failedTs = activeTsPath;
+    if (proc) {
+      requestFfmpegStop(proc);
+      await waitForFfmpegExit(proc);
+    }
     child = null;
-    controller = null;
-    stopClockOverlay();
+    activeTsPath = '';
+    cleanupProcess();
+    if (failedTs) await remuxTsToMp4(failedTs);
     throw new Error(status.error);
   }
 
   status.state = 'recording';
-
-  const onAbort = () => {
-    void stopDashcam();
-  };
-  controller.signal.addEventListener('abort', onAbort, { once: true });
-
-  child.stderr.on('data', (buf) => {
-    const chunk = String(buf);
-    stderrBuf += chunk;
-    if (stderrBuf.length > 32_000) stderrBuf = stderrBuf.slice(-24_000);
-    // Opening '...' for writing 로 현재 세그먼트 추적
-    const openMatch = chunk.match(/Opening '([^']+\.mp4)' for writing/i);
-    if (openMatch) {
-      status.currentFile = path.resolve(outputDir, openMatch[1]);
-      status.filesWritten += 1;
-      pruneRecordings(outputDir, maxStorageGb);
-    }
-  });
-
-  child.on('error', (err) => {
-    status.state = 'error';
-    status.error =
-      err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT'
-        ? 'ffmpeg 실행 파일을 찾을 수 없습니다. 환경설정에서 폴더를 지정해 주세요.'
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    cleanupProcess();
-  });
-
-  child.on('close', (code) => {
-    if (status.state === 'stopping') {
-      status.state = 'idle';
-      status.error = '';
-    } else if (status.state === 'recording' || status.state === 'starting') {
-      // Windows 에서 음수 종료코드가 큰 부호 없는 수로 올 수 있음
-      const codeNum = typeof code === 'number' ? code : 1;
-      const signed = codeNum > 0xffff ? codeNum - 0x100000000 : codeNum;
-      if (signed !== 0) {
-        status.state = 'error';
-        status.error = formatDashcamFfmpegFailure(stderrBuf, signed);
-      } else {
-        status.state = 'idle';
-      }
-    }
-    cleanupProcess();
-    pruneRecordings(outputDir, maxStorageGb);
-  });
-
-  // 장치 점유 실패는 보통 1~2초 안에 난다. 바로 사용자에게 올리기 위해 짧게 대기.
-  const earlyFail = await waitForEarlyDashcamFailure(child, () => stderrBuf, 2200);
-  if (earlyFail) {
-    throw new Error(earlyFail);
-  }
+  controller.signal.addEventListener(
+    'abort',
+    () => {
+      void stopDashcam();
+    },
+    { once: true },
+  );
 
   pruneTimer = setInterval(() => {
     if (status.state !== 'recording') return;
@@ -471,6 +775,7 @@ export async function startDashcam(raw = {}) {
       status.elapsedSec = Math.max(0, Math.floor((Date.now() - status.startedAt) / 1000));
     }
   }, 15_000);
+  scheduleRotate();
 
   return getDashcamStatus();
 }
@@ -551,9 +856,15 @@ function cleanupProcess() {
     clearInterval(pruneTimer);
     pruneTimer = null;
   }
+  if (rotateTimer) {
+    clearTimeout(rotateTimer);
+    rotateTimer = null;
+  }
   stopClockOverlay();
   child = null;
   controller = null;
+  sessionPrefs = null;
+  activeTsPath = '';
   status.startedAt = status.startedAt; // keep elapsed
   if (status.state === 'idle' || status.state === 'error') {
     status.elapsedSec = status.startedAt
@@ -566,44 +877,39 @@ function cleanupProcess() {
  * 녹화 중지.
  */
 export async function stopDashcam() {
-  if (!child && status.state !== 'recording' && status.state !== 'starting') {
+  if (stopLock) return stopLock;
+  stopLock = stopDashcamNow().finally(() => {
+    stopLock = null;
+  });
+  return stopLock;
+}
+
+async function stopDashcamNow() {
+  if (!child && status.state !== 'recording' && status.state !== 'starting' && !rotating) {
     status.state = 'idle';
     return getDashcamStatus();
   }
   status.state = 'stopping';
+  if (rotateTimer) {
+    clearTimeout(rotateTimer);
+    rotateTimer = null;
+  }
   const proc = child;
-  if (!proc) {
-    status.state = 'idle';
-    cleanupProcess();
-    return getDashcamStatus();
+  const finishedTs = activeTsPath;
+  const outputDir = status.outputDir;
+  if (proc) {
+    requestFfmpegStop(proc);
+    await waitForFfmpegExit(proc);
   }
-
-  try {
-    // 정상 종료 유도 (stdin 'q')
-    proc.stdin?.write('q');
-  } catch {
-    // ignore
-  }
-
-  await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      try {
-        proc.kill();
-      } catch {
-        // ignore
-      }
-      resolve(undefined);
-    }, 4000);
-    proc.once('close', () => {
-      clearTimeout(timer);
-      resolve(undefined);
-    });
-  });
+  child = null;
+  activeTsPath = '';
+  if (finishedTs) await remuxTsToMp4(finishedTs);
+  if (outputDir) await recoverDashcamRecordings(outputDir);
 
   status.state = 'idle';
   status.error = '';
   cleanupProcess();
-  if (status.outputDir) pruneRecordings(status.outputDir, status.maxStorageGb);
+  if (outputDir) pruneRecordings(outputDir, status.maxStorageGb);
   return getDashcamStatus();
 }
 

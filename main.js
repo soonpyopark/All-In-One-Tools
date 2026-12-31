@@ -35,6 +35,7 @@ import {
   showFloatingLauncher,
 } from './electron/launcher/floatingWindow.js';
 import { createSplashWindow, registerSplashIpc, toggleAboutSplash } from './electron/splash.js';
+import { backupPackagedAppAsar } from './electron/asarBackup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -139,6 +140,7 @@ function fatal(error) {
 }
 
 async function boot() {
+  backupPackagedAppAsar();
   splash = createSplashWindow({ iconPath: resolveIconPath() });
   onAppReadyForTray();
 
@@ -185,7 +187,11 @@ async function boot() {
   // USB 카메라 블랙박스: 설정 시 앱 시작 후 자동 녹화 (Windows)
   if (process.platform === 'win32') {
     void import('./electron/services/dashcamRecorder.js')
-      .then((mod) => mod.maybeAutoStartDashcam())
+      .then(async (mod) => {
+        // 이전 실행이 끊겨 남은 TS·미완료 MP4 를 먼저 살린 뒤 자동 녹화한다.
+        await mod.recoverDashcamRecordings();
+        return mod.maybeAutoStartDashcam();
+      })
       .catch((error) => console.error('[dashcam] auto-start failed:', error));
   }
 
@@ -294,6 +300,14 @@ function createMainWindow() {
     if (shouldHideInsteadOfClose(win)) {
       event.preventDefault();
     }
+  });
+
+  // Windows 종료·로그오프. 녹화를 마무리할 시간을 조금 번다.
+  win.on('session-end', () => {
+    if (process.platform !== 'win32') return;
+    void import('./electron/services/dashcamRecorder.js')
+      .then((mod) => mod.stopDashcam())
+      .catch((error) => console.error('[dashcam] session-end stop failed:', error));
   });
 
   win.on('closed', () => {
@@ -469,8 +483,22 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
-app.on('before-quit', () => {
+let dashcamQuitReady = false;
+
+app.on('before-quit', (event) => {
   persistFloatingLauncherState();
+  // 녹화 중이면 ffmpeg 를 정상 종료하고 TS 를 MP4 로 바꾼 뒤 앱을 끝낸다.
+  if (!dashcamQuitReady && process.platform === 'win32') {
+    event.preventDefault();
+    void import('./electron/services/dashcamRecorder.js')
+      .then((mod) => mod.stopDashcam())
+      .catch((error) => console.error('[dashcam] quit stop failed:', error))
+      .finally(() => {
+        dashcamQuitReady = true;
+        app.quit();
+      });
+    return;
+  }
   markQuitting();
   disposeTrayOnQuit();
   void devRenderer?.close().catch(() => undefined);

@@ -1,7 +1,7 @@
 {
   "name": "all-tools",
   "productName": "AllTools",
-  "version": "1.0.3-1",
+  "version": "1.0.3-2",
   "description": "All-Tools: Electron app with video-to-GIF conversion and extensible tools.",
   "main": "main.js",
   "type": "module",
@@ -22,7 +22,8 @@
     "build:update_all": "update_all.bat _inner && npm run build:release",
     "build:update_all:mac": "node scripts/update-all.mjs && npm run build:release:mac",
     "start": "npm run build && electron .",
-    "stamp": "node scripts/sync-build-stamp.mjs"
+    "stamp": "node scripts/sync-build-stamp.mjs",
+    "verify:asar-fallback": "node scripts/verify-asar-fallback.mjs"
   },
   "keywords": [
     "electron",
@@ -32,7 +33,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@vitejs/plugin-react": "^6.4.0",
-    "electron": "^45.8.2",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "png-to-ico": "^3.0.2",
     "postcss": "^8.5.35",
@@ -110,6 +111,10 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "resources/asar-fallback",
+        "to": "app"
       }
     ],
     "win": {
@@ -136,6 +141,6 @@
   },
   "allowScripts": {
     "onnxruntime-node@1.23.2": true,
-    "electron@45.8.2": true
+    "electron@45.8.3": true
   }
 }

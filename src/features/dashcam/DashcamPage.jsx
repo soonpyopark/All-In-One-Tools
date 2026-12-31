@@ -223,6 +223,11 @@ export default function DashcamPage({ featureId } = {}) {
       setPrefsLoaded(true);
       await refreshDevices();
       await refreshStatus();
+      try {
+        await api('dashcam.recover');
+      } catch {
+        // ignore
+      }
       await refreshRecordings();
     })();
     return () => {
@@ -407,8 +412,9 @@ export default function DashcamPage({ featureId } = {}) {
           <h1 className="m-0 text-xl font-semibold text-slate-900">USB 카메라 녹화</h1>
           <p className="mt-1 text-sm text-slate-500">
             USB 웹캠과 마이크로 블랙박스처럼 구간 분할 녹화합니다. 저장 용량이 한도를 넘으면 오래된
-            파일부터 지웁니다. (Windows 전용) 카메라는 보통 한 프로그램만 쓸 수 있으니, 녹화 전에
-            Windows 카메라·화상회의·브라우저·미리보기를 꺼 주세요.
+            파일부터 지웁니다. PC가 갑자기 꺼져도 녹화 중이던 구간은 다음 실행 때 MP4로 마무리합니다.
+            (Windows 전용) 카메라는 보통 한 프로그램만 쓸 수 있으니, 녹화 전에 Windows 카메라·화상회의·브라우저·미리보기를
+            꺼 주세요.
           </p>
         </section>
 
@@ -463,7 +469,7 @@ export default function DashcamPage({ featureId } = {}) {
 
             <Field
               label="저장 폴더"
-              hint="분할된 녹화 파일이 이 폴더에 쌓입니다. 파일 이름은 rec_20261229_203558.mp4 처럼 그 파일의 녹화 시작 날짜와 시각입니다."
+              hint="분할된 녹화 파일이 이 폴더에 쌓입니다. 파일 이름은 rec_20261229_203558.mp4 처럼 그 파일의 녹화 시작 날짜와 시각입니다. 녹화 중에는 같은 이름의 .ts 로 쓰고, 구간이 끝나면 MP4로 바꿉니다."
             >
               <div className="flex flex-wrap gap-2">
                 <input
@@ -675,6 +681,7 @@ export default function DashcamPage({ featureId } = {}) {
                   >
                     <span className="min-w-0 flex-1 truncate" title={file.path}>
                       {file.name}
+                      {file.broken ? ' · 재생 불가' : file.pending ? ' · 변환 대기' : ''}
                     </span>
                     <span className="shrink-0 text-xs text-slate-400">{formatBytes(file.size)}</span>
                     <button
