@@ -67,7 +67,7 @@ export function pluginsDir() {
 }
 
 /** asar 안 경로면 탐색기에서 열 수 있는 unpacked 폴더를 우선한다. */
-function resolveAppFolder(target) {
+export function resolveAppFolder(target) {
   const asarSep = `${path.sep}app.asar${path.sep}`;
   if (target.includes(asarSep)) {
     const unpacked = target.replace(asarSep, `${path.sep}app.asar.unpacked${path.sep}`);

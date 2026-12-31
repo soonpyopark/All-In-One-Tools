@@ -13,6 +13,7 @@ import {
   listPlugins,
   readPluginGuide,
   removeUserPlugin,
+  resolveAppFolder,
 } from '../electron/plugins/pluginCatalog.js';
 import { prepareUserReactPlugin } from '../electron/plugins/compileReactPlugin.js';
 import { SHIPPED_USER_PLUGIN_IDS } from '../electron/plugins/pluginCatalog.js';
@@ -374,4 +375,17 @@ test('zip 경로 탈출은 설치하지 않는다', (t) => {
     '../slip-tool/index.html': '<!doctype html><title>탈출</title>',
   });
   assert.throws(() => installUserPluginZip(zipPath), /허용되지 않는 경로/);
+});
+
+test('설치본 shared 는 asar 밖 unpacked 폴더에서 읽는다', (t) => {
+  const pkg = JSON.parse(readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+  assert.equal(pkg.build.asarUnpack.includes('shared/**/*'), true);
+
+  const root = mkdtempSync(path.join(tmpdir(), 'alltools-shared-asar-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const asarShared = path.join(root, 'resources', 'app.asar', 'shared');
+  const unpackedShared = path.join(root, 'resources', 'app.asar.unpacked', 'shared');
+  mkdirSync(unpackedShared, { recursive: true });
+  writeFileSync(path.join(unpackedShared, 'qrUi.js'), 'export const ok = true;\n');
+  assert.equal(resolveAppFolder(asarShared), unpackedShared);
 });

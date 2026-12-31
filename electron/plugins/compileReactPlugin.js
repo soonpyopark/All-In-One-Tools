@@ -10,6 +10,7 @@ import {
   pluginDataDir,
   pluginRoot,
   readPluginManifest,
+  resolveAppFolder,
 } from './pluginCatalog.js';
 
 export const REACT_BUNDLE_NAME = '__react_bundle.js';
@@ -124,7 +125,8 @@ export async function prepareUserReactPlugin(pluginId) {
     };
   }
 
-  const sharedDir = path.join(getAppContext().projectRoot, 'shared');
+  // esbuild 실행 파일은 asar 안을 읽지 못하므로 unpacked 쪽 shared 를 가리킨다.
+  const sharedDir = resolveAppFolder(path.join(getAppContext().projectRoot, 'shared'));
   try {
     const { build } = await loadEsbuild();
     await build({

@@ -1,7 +1,7 @@
 {
   "name": "all-tools",
   "productName": "AllTools",
-  "version": "1.0.3-4",
+  "version": "1.0.3-5",
   "description": "All-Tools: Electron app with video-to-GIF conversion and extensible tools.",
   "main": "main.js",
   "type": "module",
@@ -107,6 +107,7 @@
       "shipped-plugins/_kordoc/**/*",
       "shipped-plugins/batch/**/*",
       "plugin-sdk/**/*",
+      "shared/**/*",
       "node_modules/esbuild/**/*",
       "node_modules/@esbuild/**/*"
     ],
