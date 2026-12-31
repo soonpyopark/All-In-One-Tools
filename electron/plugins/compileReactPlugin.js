@@ -5,7 +5,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { build } from 'esbuild';
 import { getAppContext } from '../context.js';
 import {
   pluginDataDir,
@@ -43,6 +42,31 @@ export const HOST_MODULES = Object.freeze([
 ]);
 
 const HOST_MODULE_SET = new Set(HOST_MODULES);
+
+/**
+ * 설치본에서는 esbuild 실행 파일이 app.asar 가 아니라 unpacked 폴더에 있다.
+ * esbuild 는 모듈을 처음 읽을 때 경로를 고정하므로, 불러오기 전에 맞춰 둔다.
+ */
+function ensurePackagedEsbuildBinary() {
+  if (process.env.ESBUILD_BINARY_PATH && fs.existsSync(process.env.ESBUILD_BINARY_PATH)) return;
+  const resources = process.resourcesPath;
+  if (!resources) return;
+  const binaryName = process.platform === 'win32' ? 'esbuild.exe' : path.join('bin', 'esbuild');
+  const unpacked = path.join(
+    resources,
+    'app.asar.unpacked',
+    'node_modules',
+    `@esbuild/${process.platform}-${process.arch}`,
+    binaryName,
+  );
+  if (fs.existsSync(unpacked)) process.env.ESBUILD_BINARY_PATH = unpacked;
+}
+
+/** @returns {Promise<typeof import('esbuild')>} */
+async function loadEsbuild() {
+  ensurePackagedEsbuildBinary();
+  return import('esbuild');
+}
 
 /**
  * @param {string} dir
@@ -102,6 +126,7 @@ export async function prepareUserReactPlugin(pluginId) {
 
   const sharedDir = path.join(getAppContext().projectRoot, 'shared');
   try {
+    const { build } = await loadEsbuild();
     await build({
       absWorkingDir: root,
       entryPoints: [entry],

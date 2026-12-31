@@ -138,7 +138,7 @@ test('숫자 더하기 예제는 처음 실행해도 넣지 않는다', (t) => {
   assert.equal(existsSync(path.join(stateRoot, 'plugins', 'sample-adder')), false);
 });
 
-test('템플릿으로 만들고 삭제할 수 있다', (t) => {
+test('템플릿으로 만들고 삭제할 수 있다', async (t) => {
   const stateRoot = useTempPlugins(t);
   listPlugins();
   const created = createUserPlugin({ id: 'hello-make', name: '만들기 시험' });
@@ -146,6 +146,9 @@ test('템플릿으로 만들고 삭제할 수 있다', (t) => {
   assert.equal(created.name, '만들기 시험');
   assert.equal(created.author, 'daniel');
   assert.equal(listPlugins().plugins.some((plugin) => plugin.id === 'hello-make'), true);
+  const prepared = await prepareUserReactPlugin('hello-make');
+  assert.equal(prepared.builtin, false);
+  assert.match(prepared.url, /__react_bundle\.js/);
   removeUserPlugin('hello-make');
   assert.equal(existsSync(path.join(stateRoot, 'plugins', 'hello-make')), false);
   assert.equal(listPlugins().plugins.some((plugin) => plugin.id === 'hello-make'), false);

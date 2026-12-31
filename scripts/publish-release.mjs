@@ -140,6 +140,39 @@ function fetchPreviousRelease(repo, keepTag) {
   return candidate;
 }
 
+/** 플러그인 산출물 이름에 붙일 설명. */
+function pluginFileDescriptions() {
+  const catalogPath = path.join(releaseDir, 'plugins.json');
+  /** @type {Map<string, string>} */
+  const descriptions = new Map([
+    ['plugins.json', '공식 플러그인 목록과 확인 값'],
+    ['AllTools_plugins.zip', '공식 플러그인 전체 묶음'],
+  ]);
+  if (!fs.existsSync(catalogPath)) return descriptions;
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  if (catalog?.bundle?.file) descriptions.set(String(catalog.bundle.file), '공식 플러그인 전체 묶음');
+  for (const plugin of Array.isArray(catalog?.plugins) ? catalog.plugins : []) {
+    const file = String(plugin?.file ?? '').trim();
+    if (!file) continue;
+    const name = String(plugin?.name ?? '').trim();
+    const description = String(plugin?.description ?? '').trim();
+    const text = name && description && !description.startsWith(name) ? `${name}. ${description}` : description || name;
+    if (text) descriptions.set(file, text);
+  }
+  return descriptions;
+}
+
+/** @param {string} name @param {Map<string, string>} [descriptions] */
+function releaseFileLine(name, descriptions = pluginFileDescriptions()) {
+  const description = descriptions.get(name);
+  return description ? `- ${name} — ${description}` : `- ${name}`;
+}
+
+/** @param {string} line */
+function releaseFileName(line) {
+  return line.replace(/^-\s+/, '').split(' — ')[0].trim();
+}
+
 /**
  * 새 노트 + 파일 목록 + (있으면) 이전 릴리스 핵심 요약.
  * @param {string} notes
@@ -147,7 +180,8 @@ function fetchPreviousRelease(repo, keepTag) {
  * @param {string} [historySummary] 버전 범위 제목 한 줄과 요약 글머리표
  */
 function releaseBody(notes, fileNames, historySummary = '') {
-  const text = `## 변경\n${notes.trim()}\n\n## 파일\n${fileNames.map((name) => `- ${name}`).join('\n')}\n`;
+  const descriptions = pluginFileDescriptions();
+  const text = `## 변경\n${notes.trim()}\n\n## 파일\n${fileNames.map((name) => releaseFileLine(name, descriptions)).join('\n')}\n`;
   if (!historySummary.trim()) return text;
   const [title, ...bullets] = lines(historySummary);
   if (!SUMMARY_TITLE.test(title) || !bullets.length || bullets.some((line) => !/^-\s+\S/.test(line))) {
@@ -160,8 +194,10 @@ function appendReleaseFiles(body, fileNames) {
   const text = body.replace(/\r\n/g, '\n').trimEnd();
   const section = /^(## 파일\n)([\s\S]*?)(?=^## |(?![\s\S]))/m;
   const match = section.exec(text);
-  const existing = new Set(lines(match?.[2]).map((line) => line.replace(/^-\s+/, '')));
-  const additions = fileNames.filter((name) => !existing.has(name)).map((name) => `- ${name}`);
+  const descriptions = pluginFileDescriptions();
+  const existingLines = lines(match?.[2]);
+  const existing = new Set(existingLines.map(releaseFileName));
+  const additions = fileNames.filter((name) => !existing.has(name)).map((name) => releaseFileLine(name, descriptions));
   if (!additions.length) return body;
   if (match) {
     return `${text.replace(section, (_, heading, entries) => `${heading}${entries.trimEnd()}\n${additions.join('\n')}\n\n`).trimEnd()}\n`;
