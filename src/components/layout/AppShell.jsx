@@ -3,6 +3,7 @@ import { formatClockTime } from '../../../shared/timeFormat.js';
 import { useAppInfo } from '../../context/AppInfoContext.jsx';
 import { useDialog } from '../../context/DialogContext.jsx';
 import { JobActivityProvider, useJobActivity } from '../../context/JobActivityContext.jsx';
+import PluginPage from '../../features/plugins/PluginPage.jsx';
 import { FEATURES } from '../../features/registry.js';
 import { api, getNative } from '../../lib/apiClient.js';
 import { CLOCK_HOUR12_EVENT } from '../../lib/clockHour12.js';
@@ -62,6 +63,9 @@ function AppShellInner() {
 
   const [featureOrder, setFeatureOrder] = useState(/** @type {string[]} */ ([]));
   const [featureFavorites, setFeatureFavorites] = useState(/** @type {string[]} */ ([]));
+  const [pluginFeatures, setPluginFeatures] = useState(/** @type {import('../../features/registry.js').FeatureDefinition[]} */ ([]));
+  const [pluginErrors, setPluginErrors] = useState(/** @type {{ id: string, error: string }[]} */ ([]));
+  const [pluginGuidePath, setPluginGuidePath] = useState('');
   const sidebarClockLabel = formatClockTime(now, { hour12: clockHour12, withSeconds: true });
   // 접힌 메뉴(w-14): 오전/오후 한글은 줄바꿈으로 높이가 늘어나 compact(2:05pm) 사용
   const sidebarClockShort = formatClockTime(now, {
@@ -76,9 +80,13 @@ function AppShellInner() {
       (feature) => !feature.platforms?.length || feature.platforms.includes(platform),
     );
   }, [appInfo?.platform]);
+  const availableFeatures = useMemo(
+    () => [...platformFeatures, ...pluginFeatures],
+    [platformFeatures, pluginFeatures],
+  );
   const features = useMemo(
-    () => orderFeatures(platformFeatures, featureOrder, featureFavorites),
-    [platformFeatures, featureOrder, featureFavorites],
+    () => orderFeatures(availableFeatures, featureOrder, featureFavorites),
+    [availableFeatures, featureOrder, featureFavorites],
   );
   /** 홈·런처는 사이드 상단 고정, 나머지 메뉴만 스크롤 */
   const pinnedFeatures = useMemo(
@@ -111,6 +119,28 @@ function AppShellInner() {
     });
   }, [activeId, features]);
 
+  const loadPlugins = useCallback(async () => {
+    try {
+      const result = await api('plugins.list');
+      const plugins = Array.isArray(result?.plugins) ? result.plugins : [];
+      setPluginFeatures(
+        plugins.map((plugin) => ({
+          id: String(plugin.featureId || `plugin-${plugin.id}`),
+          label: String(plugin.name || plugin.id),
+          icon: String(plugin.icon || '🧩'),
+          description: String(plugin.description || '폴더에 넣은 HTML 플러그인입니다.'),
+          color: /** @type {[string, string]} */ (['#a78bfa', '#7c3aed']),
+          pluginId: String(plugin.id || ''),
+          component: PluginPage,
+        })),
+      );
+      setPluginErrors(Array.isArray(result?.errors) ? result.errors : []);
+      setPluginGuidePath(typeof result?.guidePath === 'string' ? result.guidePath : '');
+    } catch {
+      // 목록을 못 읽어도 기본 메뉴는 그대로 둔다
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     api('settings.get')
@@ -125,6 +155,15 @@ function AppShellInner() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    void loadPlugins();
+    const onFocus = () => {
+      void loadPlugins();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadPlugins]);
 
   useEffect(() => {
     /** @param {Event} event */
@@ -588,11 +627,15 @@ function AppShellInner() {
                 >
                   <Comp
                     featureId={feature.id}
+                    pluginId={feature.pluginId}
                     features={features}
                     onNavigate={goTo}
                     onReorder={feature.id === 'home' ? saveFeatureOrder : undefined}
                     favoriteIds={feature.id === 'home' ? featureFavorites : undefined}
                     onToggleFavorite={feature.id === 'home' ? toggleFeatureFavorite : undefined}
+                    pluginErrors={feature.id === 'home' ? pluginErrors : undefined}
+                    pluginGuidePath={feature.id === 'home' ? pluginGuidePath : undefined}
+                    onReloadPlugins={feature.id === 'home' ? loadPlugins : undefined}
                     editItemId={feature.id === 'launcher' ? launcherEditId : undefined}
                     onEditItemHandled={
                       feature.id === 'launcher' ? () => setLauncherEditId(null) : undefined

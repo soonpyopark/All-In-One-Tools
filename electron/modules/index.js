@@ -16,6 +16,7 @@ import * as files from './files.js';
 import * as launcher from './launcher.js';
 import * as ocr from './ocr.js';
 import * as pdfTools from './pdfTools.js';
+import * as plugins from './plugins.js';
 import * as qr from './qr.js';
 import * as rename from './rename.js';
 import * as hwpMerge from './hwpMerge.js';
@@ -38,6 +39,7 @@ const MODULES = [
   windowsSystem,
   hwpMerge,
   dashcam,
+  plugins,
 ];
 
 export function registerModules() {

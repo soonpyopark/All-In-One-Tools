@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import AppLogo from '../../components/common/AppLogo.jsx';
 import { useAppInfo } from '../../context/AppInfoContext.jsx';
 import { PINNED_FEATURE_IDS, canFavoriteFeature } from '../../lib/featureOrder.js';
+import { getNative } from '../../lib/apiClient.js';
+import { openLocalFile } from '../../lib/openLocalFile.js';
 
 /**
  * 홈: 메뉴 바로가기 + 사용 안내.
@@ -13,6 +15,9 @@ import { PINNED_FEATURE_IDS, canFavoriteFeature } from '../../lib/featureOrder.j
  *   onReorder?: (ids: string[]) => void | Promise<void>,
  *   favoriteIds?: string[],
  *   onToggleFavorite?: (id: string) => void | Promise<void>,
+ *   pluginErrors?: { id: string, error: string }[],
+ *   pluginGuidePath?: string,
+ *   onReloadPlugins?: () => void | Promise<void>,
  * }} props
  */
 export default function HomePage({
@@ -21,6 +26,9 @@ export default function HomePage({
   onReorder,
   favoriteIds = [],
   onToggleFavorite,
+  pluginErrors = [],
+  pluginGuidePath = '',
+  onReloadPlugins,
 }) {
   // 홈·런처는 상단 바로가기 아이콘으로만 — 카드 목록에서는 제외
   const shortcuts = useMemo(
@@ -193,6 +201,50 @@ export default function HomePage({
             })}
           </section>
         ) : null}
+
+        <section className="rounded-lg border border-app-border bg-white p-5 shadow-sm">
+          <h2 className="m-0 text-sm font-semibold text-slate-800">플러그인</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            다른 사람이 만든 HTML 플러그인을 폴더에 넣으면 메뉴가 생깁니다. 개발 안내를 복사해 다른 도구나 사람에게 전달할 수 있습니다.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-app-accent hover:text-app-accent"
+              onClick={() => {
+                const native = getNative();
+                void native?.openStateFolder?.('plugins');
+              }}
+            >
+              플러그인 폴더 열기
+            </button>
+            {pluginGuidePath ? (
+              <button
+                type="button"
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-app-accent hover:text-app-accent"
+                onClick={() => void openLocalFile(pluginGuidePath).catch(() => undefined)}
+              >
+                개발 안내 열기
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-app-accent hover:text-app-accent"
+              onClick={() => void onReloadPlugins?.()}
+            >
+              플러그인 다시 읽기
+            </button>
+          </div>
+          {pluginErrors.length > 0 ? (
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-red-600">
+              {pluginErrors.map((item) => (
+                <li key={item.id}>
+                  {item.id}: {item.error}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
 
         <section className="rounded-lg border border-app-border bg-white p-5 shadow-sm">
           <h2 className="m-0 text-sm font-semibold text-slate-800">시작하기</h2>

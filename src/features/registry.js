@@ -13,7 +13,8 @@
  *   description?: string,
  *   color?: [string, string],
  *   platforms?: string[],
- *   component: import('react').ComponentType,
+ *   pluginId?: string,
+ *   component: import('react').ComponentType<any>,
  * }} FeatureDefinition
  */
 import AdjustPage from './adjust/AdjustPage.jsx';

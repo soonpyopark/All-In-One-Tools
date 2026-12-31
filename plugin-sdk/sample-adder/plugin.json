@@ -1,0 +1,8 @@
+{
+  "id": "sample-adder",
+  "name": "숫자 더하기",
+  "icon": "➕",
+  "description": "플러그인 예제입니다. 두 숫자를 더하고, 마지막 값을 기억합니다.",
+  "version": "1.0.0",
+  "apiVersion": 1
+}

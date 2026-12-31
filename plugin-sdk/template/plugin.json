@@ -1,0 +1,8 @@
+{
+  "id": "my-tool",
+  "name": "내 도구",
+  "icon": "🧩",
+  "description": "플러그인 설명을 적습니다.",
+  "version": "1.0.0",
+  "apiVersion": 1
+}

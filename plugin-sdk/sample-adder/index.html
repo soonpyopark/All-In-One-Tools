@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>숫자 더하기</title>
+    <style>
+      body {
+        margin: 24px;
+        font-family: sans-serif;
+        color: #0f172a;
+      }
+      label {
+        display: inline-block;
+        margin-right: 12px;
+      }
+      input {
+        width: 7rem;
+        padding: 6px;
+      }
+      button {
+        padding: 6px 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>숫자 더하기</h1>
+    <p>두 숫자를 넣고 더합니다. 마지막 입력은 이 플러그인 저장소에 남습니다.</p>
+    <label>첫 번째 <input id="a" type="number" value="1" /></label>
+    <label>두 번째 <input id="b" type="number" value="2" /></label>
+    <button id="run" type="button">더하기</button>
+    <p id="out"></p>
+    <script>
+      const a = document.getElementById('a');
+      const b = document.getElementById('b');
+      const out = document.getElementById('out');
+
+      async function restore() {
+        try {
+          const raw = await window.alltools.dataRead('last.json');
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (saved && typeof saved === 'object') {
+            if (saved.a != null) a.value = String(saved.a);
+            if (saved.b != null) b.value = String(saved.b);
+          }
+        } catch {
+          // 저장된 값이 없어도 예제는 계속 동작한다
+        }
+      }
+
+      document.getElementById('run').onclick = async () => {
+        const left = Number(a.value);
+        const right = Number(b.value);
+        out.textContent = String(left + right);
+        await window.alltools.dataWrite('last.json', JSON.stringify({ a: left, b: right }));
+      };
+
+      void restore();
+    </script>
+  </body>
+</html>

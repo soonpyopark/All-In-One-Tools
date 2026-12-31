@@ -36,6 +36,11 @@ import {
 } from './electron/launcher/floatingWindow.js';
 import { createSplashWindow, registerSplashIpc, toggleAboutSplash } from './electron/splash.js';
 import { backupPackagedAppAsar } from './electron/asarBackup.js';
+import {
+  ensurePluginWorkspace,
+  registerPluginProtocol,
+  registerPluginScheme,
+} from './electron/plugins/pluginHost.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -112,6 +117,9 @@ runtime.isDev = isDev;
 runtime.stateRoot = storage.stateRoot;
 runtime.portable = storage.portable;
 
+// 플러그인 화면용 특권 스킴은 ready 전에만 등록할 수 있다.
+registerPluginScheme();
+
 initTrayService({
   enabled: getSettings().closeToTray === true,
   resolveIconPath,
@@ -152,6 +160,8 @@ async function boot() {
 
   registerCoreApi();
   registerModules();
+  registerPluginProtocol();
+  ensurePluginWorkspace();
 
   if (isDev) {
     devRenderer = await startDevRenderer({

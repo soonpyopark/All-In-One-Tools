@@ -4,9 +4,9 @@
 
 ![실행 화면](assets-src/screenshot-home.png)
 
-로컬 전용 Electron 도구 모음입니다. 로그인·회원·웹 접속 없이 이 PC에서만 동작하며, **기능만 추가**하면 된다.
+로컬 전용 Electron 도구 모음입니다. 로그인·회원·웹 접속 없이 이 PC에서만 동작하며, **기능만 추가**하면 된다. 플러그인 API 확장은 이 저장소에서 이어가고, 이전 소스는 [All-In-One-Tools-legacy](https://github.com/soonpyopark/All-In-One-Tools-legacy) 에 보관합니다.
 
-포함 기능: 매크로 & 화면 캡처, 이미지 자르기 & PDF 저장, PDF 중복페이지 정리, OCR 변환(PDF & 이미지), PDF 용량 줄이기, 엑셀(Excel) 비교, 엑셀 파일 병합, 한글 파일 병합(Windows·한컴 한글), 파일명 일괄 변경, Movie2GIF 변환, GIF 이어붙이기, QR 코드 생성기, 피치 & 볼륨 조절, 날짜 계산기, 서브넷 계산기, 런처, 시간 & 알람, Windows 시스템 관리(Windows 전용). PDF 페이지 순서·합치기·서명 등 편집은 [Tiny PDF Editor](https://github.com/soonpyopark/Tiny-PDF-Editor/releases) 를 사용합니다. 런처에는 [출장 경로 찾기(Path Finder)](https://pathfinder-eight-pearl.vercel.app/) 기본 바로가기가 포함됩니다.
+포함 기능: 매크로 & 화면 캡처, 이미지 자르기 & PDF 저장, PDF 중복페이지 정리, OCR 변환(PDF & 이미지), PDF 용량 줄이기, 엑셀(Excel) 비교, 엑셀 파일 병합, 한글 파일 병합(Windows·한컴 한글), 파일명 일괄 변경, Movie2GIF 변환, GIF 이어붙이기, QR 코드 생성기, 피치 & 볼륨 조절, USB 카메라 녹화(Windows), 날짜 계산기, 서브넷 계산기, 런처, 시간 & 알람, Windows 시스템 관리(Windows 전용). HTML 플러그인은 `data/plugins` 폴더에 넣으면 메뉴가 추가됩니다. PDF 페이지 순서·합치기·서명 등 편집은 [Tiny PDF Editor](https://github.com/soonpyopark/Tiny-PDF-Editor/releases) 를 사용합니다. 런처에는 [출장 경로 찾기(Path Finder)](https://pathfinder-eight-pearl.vercel.app/) 기본 바로가기가 포함됩니다.
 
 ## 명령
 
@@ -59,6 +59,16 @@
 4. 파일은 업로드하지 않고 `window.frame.pickOpenFiles` 로 로컬 경로를 받아 처리하며, 결과는 로컬 폴더에 저장한다.
 5. 환경설정 항목 추가: `src/components/settings/GeneralSettingsPanel.jsx` 에 섹션 추가
 
+## 플러그인
+
+앱 본체를 고치지 않고, 다른 사람이나 다른 도구가 만든 HTML 플러그인을 넣을 수 있다.
+
+1. 홈에서 **플러그인 폴더 열기**를 누른다.
+2. 폴더 하나에 `plugin.json` 과 `index.html` 을 넣는다. 폴더 이름은 영문 소문자·숫자·하이픈이다.
+3. **플러그인 다시 읽기**를 누르면 사이드바와 홈에 메뉴가 생긴다.
+
+플러그인 화면은 격리된 창에서 열리고, 파일 작업은 `window.alltools` 만 사용할 수 있다. 인터넷, Node.js, 카메라·OCR 같은 본체 기능은 호출할 수 없다. 개발 규칙·예제·다른 도구에 붙여 넣을 시작 문구는 플러그인 폴더의 `플러그인-개발안내.md` 와 저장소의 `plugin-sdk/` 에 있다.
+
 ## 데이터 위치
 
 - 개발: `<프로젝트>/data` (설정 `settings.json`)
@@ -66,6 +76,7 @@
 - 설치형: 사용자 데이터 폴더 아래 `data`
 - 매크로 & 화면 캡처의 프리셋은 같은 `data` 폴더의 `macros.json` 에 저장된다. 캡처 이미지의 기본 저장 위치는 `사진/All In One Tools`.
 - 알람·음원 경로는 같은 `data` 아래 시계 설정 파일에 저장된다.
+- HTML 플러그인은 같은 `data` 아래 `plugins/<id>/` 에 두고, 플러그인별 저장 값은 `plugin-data/<id>/` 에 남는다.
 - `APP_DATA_DIR` 환경변수로 재지정 가능
 
 ## 앱 이름·버전 바꾸기
