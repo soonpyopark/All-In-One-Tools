@@ -138,7 +138,7 @@ export function DialogProvider({ children }) {
               <input
                 ref={promptInputRef}
                 className={`${inputClass} mt-3 w-full`}
-                type={options.inputType === 'text' ? 'text' : 'password'}
+                type={options.inputType === 'password' ? 'password' : 'text'}
                 placeholder={options.placeholder ?? ''}
                 value={promptValue}
                 onChange={(event) => setPromptValue(event.target.value)}

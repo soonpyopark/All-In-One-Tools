@@ -69,10 +69,16 @@ function main() {
     'hdiutil',
   );
 
+  const pluginPack = spawnSync(process.execPath, [path.join(projectRoot, 'scripts', 'pack-plugins.mjs')], {
+    stdio: 'inherit',
+  });
+  if (pluginPack.status !== 0) throw new Error('공식 플러그인 zip 생성에 실패했습니다.');
+
   fs.rmSync(STAGING_DIR, { recursive: true, force: true });
   const size = `${(fs.statSync(dmgPath).size / 1024 / 1024).toFixed(1)} MB`;
   log('done');
   log(`  ${path.relative(projectRoot, dmgPath)}  (${size})`);
+  log('  release/plugins.json 과 공식 플러그인 zip');
 }
 
 try {

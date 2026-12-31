@@ -10,6 +10,7 @@ import * as cleanup from './cleanup.js';
 import * as clock from './clock.js';
 import * as convert from './convert.js';
 import * as dashcam from './dashcam.js';
+import * as docNumber from './docNumber.js';
 import * as excelCompare from './excelCompare.js';
 import * as excelMerge from './excelMerge.js';
 import * as files from './files.js';
@@ -20,6 +21,9 @@ import * as plugins from './plugins.js';
 import * as qr from './qr.js';
 import * as rename from './rename.js';
 import * as hwpMerge from './hwpMerge.js';
+import * as kordoc from './kordoc.js';
+import * as neisPermission from './neisPermission.js';
+import * as reportMerge from './reportMerge.js';
 import * as windowsSystem from './windowsSystem.js';
 
 /** @type {{ register: () => void }[]} */
@@ -40,6 +44,10 @@ const MODULES = [
   hwpMerge,
   dashcam,
   plugins,
+  neisPermission,
+  reportMerge,
+  docNumber,
+  kordoc,
 ];
 
 export function registerModules() {

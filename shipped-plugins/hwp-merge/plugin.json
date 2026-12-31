@@ -1,0 +1,21 @@
+{
+  "id": "hwp-merge",
+  "name": "한글 파일 병합",
+  "icon": "📑",
+  "description": "HWP·HWPX를 순서대로 하나의 한글 파일로 합칩니다. (Windows · 한컴 한글 필요)",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "hwp"
+  ],
+  "platforms": [
+    "win32"
+  ],
+  "color": [
+    "#38bdf8",
+    "#0369a1"
+  ],
+  "runtime": "react",
+  "entry": "HwpMergePage.jsx",
+  "author": "daniel"
+}

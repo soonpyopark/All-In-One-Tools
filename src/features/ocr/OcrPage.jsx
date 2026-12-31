@@ -7,11 +7,11 @@ import { useDialog } from '../../context/DialogContext.jsx';
 import { useReportJobRunning } from '../../context/JobActivityContext.jsx';
 import { useJobProgressScroll } from '../../hooks/useJobProgressScroll.js';
 import { collectPdfPasswords } from '../../lib/pdfPasswords.js';
-import { OCR_IMAGE_EXTS, OCR_INPUT_EXTS } from '../../../shared/ocrInputs.js';
+import { OCR_IMAGE_EXTS, OCR_INPUT_EXTS } from '@shared/ocrInputs.js';
 import {
   DEFAULT_OCR_LANGUAGE_IDS,
   OCR_LANGUAGE_OPTIONS,
-} from '../../../shared/ocrLanguages.js';
+} from '@shared/ocrLanguages.js';
 import {
   Badge,
   Field,

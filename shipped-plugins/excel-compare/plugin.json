@@ -1,0 +1,18 @@
+{
+  "id": "excel-compare",
+  "name": "엑셀(Excel) 비교",
+  "icon": "📊",
+  "description": "두 Excel의 지정 컬럼을 비교해 일치/불일치 행을 색으로 표시한 결과 파일을 만듭니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "excel"
+  ],
+  "color": [
+    "#34d399",
+    "#059669"
+  ],
+  "runtime": "react",
+  "entry": "ExcelComparePage.jsx",
+  "author": "daniel"
+}

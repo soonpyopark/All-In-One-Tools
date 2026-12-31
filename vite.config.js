@@ -26,6 +26,18 @@ export default defineConfig({
   root: path.resolve(__dirname, 'src'),
   publicDir: path.resolve(__dirname, 'public'),
   base: './',
+  resolve: {
+    alias: {
+      '@app': path.resolve(__dirname, 'src'),
+      '@shared': path.resolve(__dirname, 'shared'),
+      '@shipped': path.resolve(__dirname, 'shipped-plugins'),
+    },
+  },
+  server: {
+    fs: {
+      allow: [path.resolve(__dirname)],
+    },
+  },
   plugins: [
     react(),
     {

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {
+  DEFAULT_FEATURE_FAVORITES,
   normalizeFeatureFavorites,
   normalizeFeatureOrder,
 } from '../shared/featureOrder.js';
@@ -37,7 +38,7 @@ function defaultSettings() {
     exportDir: '',
     folders: {},
     featureOrder: [],
-    featureFavorites: [],
+    featureFavorites: [...DEFAULT_FEATURE_FAVORITES],
     // false = 24시간제 (기본), true = 12시간제(오전/오후)
     clockHour12: false,
   };
@@ -82,7 +83,10 @@ function normalizeSettings(raw) {
     exportDir: typeof src.exportDir === 'string' ? src.exportDir.trim() : base.exportDir,
     folders: normalizeFolders(src.folders),
     featureOrder: normalizeFeatureOrder(src.featureOrder),
-    featureFavorites: normalizeFeatureFavorites(src.featureFavorites),
+    // 저장된 목록이 없을 때만 기본 즐겨찾기를 넣는다. 빈 배열은 사용자가 모두 해제한 상태다.
+    featureFavorites: Array.isArray(src.featureFavorites)
+      ? normalizeFeatureFavorites(src.featureFavorites)
+      : [...base.featureFavorites],
     clockHour12: src.clockHour12 === true,
   };
 }

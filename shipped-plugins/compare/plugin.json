@@ -1,0 +1,15 @@
+{
+  "id": "compare",
+  "name": "신구대조",
+  "icon": "↔️",
+  "description": "두 문서의 차이를 한눈에",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#fbbf24",
+    "#d97706"
+  ],
+  "runtime": "react",
+  "entry": "ComparePage.jsx",
+  "author": "daniel"
+}

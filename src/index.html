@@ -5,8 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-src 'self' alltools-plugin:"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' alltools-plugin:; style-src 'self' 'unsafe-inline' alltools-plugin:; img-src 'self' data: blob: alltools-plugin:; font-src 'self' data:; connect-src 'self' ws: wss: alltools-plugin:; frame-src 'self' alltools-plugin:"
     />
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "./plugin-host/react.js",
+          "react/jsx-runtime": "./plugin-host/jsx-runtime.js",
+          "react/jsx-dev-runtime": "./plugin-host/jsx-dev-runtime.js",
+          "react-dom": "./plugin-host/react-dom.js",
+          "@app/components/settings/ui.jsx": "./plugin-host/ui.js",
+          "@app/lib/apiClient.js": "./plugin-host/api.js",
+          "@app/context/DialogContext.jsx": "./plugin-host/dialog.js",
+          "@app/components/common/InputDropZone.jsx": "./plugin-host/dropzone.js",
+          "@app/lib/openLocalFile.js": "./plugin-host/open-local-file.js",
+          "@app/lib/openExternal.js": "./plugin-host/open-external.js",
+          "@app/context/JobActivityContext.jsx": "./plugin-host/job-activity.js",
+          "@app/hooks/useJobProgressScroll.js": "./plugin-host/job-scroll.js",
+          "@app/hooks/useLoad.js": "./plugin-host/use-load.js",
+          "@app/lib/exportDone.jsx": "./plugin-host/export-done.js",
+          "@app/components/common/HeaderRangeInputs.jsx": "./plugin-host/header-range.js",
+          "@app/lib/dropPaths.js": "./plugin-host/drop-paths.js",
+          "@app/lib/resetWindowSize.js": "./plugin-host/reset-window-size.js",
+          "@app/components/common/TinyPdfEditorLink.jsx": "./plugin-host/tiny-pdf-editor-link.js",
+          "@app/lib/pdfPasswords.js": "./plugin-host/pdf-passwords.js",
+          "@app/features/cleanup/CleanupPage.jsx": "./plugin-host/cleanup-page.js",
+          "marked": "./plugin-host/marked.js",
+          "jsqr": "./plugin-host/jsqr.js",
+          "fflate": "./plugin-host/fflate.js"
+        }
+      }
+    </script>
     <title>All In One Tools</title>
     <link rel="icon" href="./favicon.ico?v=%APP_ICON_REV%" sizes="any" />
     <link rel="icon" type="image/png" href="./icon.png?v=%APP_ICON_REV%" />

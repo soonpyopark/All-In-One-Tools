@@ -5,6 +5,9 @@
 /** 홈·사이드바에서 항상 상단 고정 (별표 불가) */
 export const PINNED_FEATURE_IDS = Object.freeze(['home', 'launcher']);
 
+/** 처음 실행과 메뉴 초기화 때 즐겨찾기에 넣는 메뉴 */
+export const DEFAULT_FEATURE_FAVORITES = Object.freeze(['plugin-manager']);
+
 /** @param {string} id */
 export function canFavoriteFeature(id) {
   const value = String(id ?? '');

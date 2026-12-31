@@ -52,6 +52,8 @@ export default function GeneralSettingsPanel() {
         <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-slate-500">이름</dt>
           <dd className="m-0 text-slate-800">{appInfo.name}</dd>
+          <dt className="text-slate-500">개발자</dt>
+          <dd className="m-0 text-slate-800">daniel</dd>
           <dt className="text-slate-500">버전</dt>
           <dd className="m-0 text-slate-800">
             v{appInfo.version} <span className="text-slate-400">· 빌드 {appInfo.buildStampLabel}</span>

@@ -155,12 +155,17 @@ function main() {
 
   const zipPath = buildPortableZip(unpackedDir, suffix);
   const msiPath = buildMsi(unpackedDir, suffix);
+  const pluginPack = spawnSync(process.execPath, [path.join(projectRoot, 'scripts', 'pack-plugins.mjs')], {
+    stdio: 'inherit',
+  });
+  if (pluginPack.status !== 0) throw new Error('공식 플러그인 zip 생성에 실패했습니다.');
   fs.rmSync(STAGING_DIR, { recursive: true, force: true });
 
   const size = (file) => `${(fs.statSync(file).size / 1024 / 1024).toFixed(1)} MB`;
   log('done');
   log(`  ${path.relative(projectRoot, msiPath)}  (${size(msiPath)})`);
   log(`  ${path.relative(projectRoot, zipPath)}  (${size(zipPath)})`);
+  log(`  release/plugins.json 과 공식 플러그인 zip`);
   log(`  app version v${APP_VERSION}  /  git tag ${APP_GIT_TAG}`);
 }
 

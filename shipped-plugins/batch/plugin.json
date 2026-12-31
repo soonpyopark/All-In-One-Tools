@@ -1,0 +1,15 @@
+{
+  "id": "batch",
+  "name": "일괄 변환",
+  "icon": "📁",
+  "description": "폴더·여러 파일을 한 번에",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#38bdf8",
+    "#0284c7"
+  ],
+  "runtime": "react",
+  "entry": "BatchPage.jsx",
+  "author": "daniel"
+}

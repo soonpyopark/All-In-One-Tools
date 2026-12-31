@@ -1,0 +1,15 @@
+{
+  "id": "patch",
+  "name": "서식 보존 편집",
+  "icon": "✏️",
+  "description": "원본 서식은 그대로, 글만",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#a78bfa",
+    "#7c3aed"
+  ],
+  "runtime": "react",
+  "entry": "PatchPage.jsx",
+  "author": "daniel"
+}

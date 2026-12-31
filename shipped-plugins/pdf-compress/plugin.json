@@ -1,0 +1,18 @@
+{
+  "id": "pdf-compress",
+  "name": "PDF 용량 줄이기",
+  "icon": "🗜️",
+  "description": "텍스트·검색은 유지하고 이미지 위주로 PDF 용량을 줄입니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "pdf"
+  ],
+  "color": [
+    "#fbbf24",
+    "#d97706"
+  ],
+  "runtime": "react",
+  "entry": "PdfCompressPage.jsx",
+  "author": "daniel"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "neis-permission",
+  "name": "나이스 권한 점검 서식 작성",
+  "icon": "🪪",
+  "description": "NEIS 사용자·권한 엑셀을 부서별로 짝지어 점검표(부서명.xlsx)를 만듭니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#60a5fa",
+    "#2563eb"
+  ],
+  "runtime": "react",
+  "entry": "NeisPermissionPage.jsx",
+  "author": "daniel"
+}

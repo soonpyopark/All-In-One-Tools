@@ -1,0 +1,18 @@
+{
+  "id": "rename",
+  "name": "파일명 일괄 변경",
+  "icon": "✏️",
+  "description": "여러 파일의 이름을 한 번에 바꿉니다. 문자열 바꾸기, 앞뒤 추가, 번호 붙이기를 지원합니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "rename"
+  ],
+  "color": [
+    "#f472b6",
+    "#c026d3"
+  ],
+  "runtime": "react",
+  "entry": "RenamePage.jsx",
+  "author": "daniel"
+}

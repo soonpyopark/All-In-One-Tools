@@ -1,0 +1,15 @@
+{
+  "id": "form",
+  "name": "양식 채우기",
+  "icon": "📋",
+  "description": "빈칸·누름틀을 자동 기입",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#34d399",
+    "#059669"
+  ],
+  "runtime": "react",
+  "entry": "FormPage.jsx",
+  "author": "daniel"
+}

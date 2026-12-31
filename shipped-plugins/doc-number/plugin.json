@@ -1,0 +1,15 @@
+{
+  "id": "doc-number",
+  "name": "공문번호 및 날짜 정리",
+  "icon": "📄",
+  "description": "열·시트·형식·경고 규칙을 맞춘 뒤 미리보고, 원본 옆에 _정리완료/_확인필요로 일괄 정리합니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#34d399",
+    "#059669"
+  ],
+  "runtime": "react",
+  "entry": "DocNumberPage.jsx",
+  "author": "daniel"
+}

@@ -5,7 +5,10 @@ import { api } from './lib/apiClient.js';
 import { AppInfoProvider } from './context/AppInfoContext.jsx';
 import { DialogProvider } from './context/DialogContext.jsx';
 import { applyAccentColor } from './lib/theme.js';
+import { installPluginHost } from './pluginHost/installHost.js';
 import './styles/index.css';
+
+installPluginHost();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 

@@ -1,0 +1,15 @@
+{
+  "id": "date-calc",
+  "name": "날짜 계산기",
+  "icon": "📅",
+  "description": "두 날짜의 차이를 구하거나, 기간(년·월·일)을 더하고 빼서 계산합니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#f9a8d4",
+    "#db2777"
+  ],
+  "runtime": "react",
+  "entry": "DateCalcPage.jsx",
+  "author": "daniel"
+}

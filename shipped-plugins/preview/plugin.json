@@ -1,0 +1,15 @@
+{
+  "id": "preview",
+  "name": "한컴 없이 미리보기",
+  "icon": "👁️",
+  "description": "한컴 없이 HWPX 조판",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#94a3b8",
+    "#64748b"
+  ],
+  "runtime": "react",
+  "entry": "PreviewPage.jsx",
+  "author": "daniel"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "generate",
+  "name": "공문서 생성",
+  "icon": "✍️",
+  "description": "마크다운을 정부 서식으로",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#f87171",
+    "#c23a2b"
+  ],
+  "runtime": "react",
+  "entry": "GeneratePage.jsx",
+  "author": "daniel"
+}

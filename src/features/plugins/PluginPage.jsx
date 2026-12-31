@@ -6,7 +6,7 @@ import { api } from '../../lib/apiClient.js';
  * @param {{ pluginId?: string, featureId?: string }} props
  */
 export default function PluginPage({ pluginId = '', featureId = '' }) {
-  const id = pluginId || (featureId.startsWith('plugin-') ? featureId.slice('plugin-'.length) : '');
+  const id = pluginId || (featureId.startsWith('plugin-') ? featureId.slice('plugin-'.length) : featureId);
   const iframeRef = useRef(/** @type {HTMLIFrameElement | null} */ (null));
   const [error, setError] = useState('');
 

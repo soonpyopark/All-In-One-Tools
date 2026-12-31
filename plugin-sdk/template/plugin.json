@@ -1,8 +1,11 @@
 {
-  "id": "my-tool",
+  "id": "my-name-my-tool",
   "name": "내 도구",
+  "author": "daniel",
   "icon": "🧩",
   "description": "플러그인 설명을 적습니다.",
   "version": "1.0.0",
-  "apiVersion": 1
+  "apiVersion": 1,
+  "runtime": "react",
+  "entry": "MyToolPage.jsx"
 }

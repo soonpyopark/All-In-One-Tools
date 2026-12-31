@@ -1,0 +1,15 @@
+{
+  "id": "redact",
+  "name": "개인정보 마스킹",
+  "icon": "🔒",
+  "description": "주민·전화·계좌를 가림",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#fb7185",
+    "#e11d48"
+  ],
+  "runtime": "react",
+  "entry": "RedactPage.jsx",
+  "author": "daniel"
+}

@@ -60,8 +60,22 @@ function UpdateCheckIcon() {
   );
 }
 
+/** 동그라미 안의 물음표. 앱 정보 스플래시를 연다. */
+function HelpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        fill="currentColor"
+        d="M12.02 6.7c-1.72 0-3.05 1.08-3.18 2.72h1.78c.1-.72.64-1.16 1.4-1.16.8 0 1.34.46 1.34 1.16 0 .62-.32.98-1.08 1.46-.9.56-1.4 1.2-1.4 2.28v.32h1.72v-.24c0-.62.28-1.02 1.1-1.54.96-.6 1.52-1.36 1.52-2.4 0-1.56-1.3-2.6-3.2-2.6z"
+      />
+      <circle cx="12" cy="16.85" r="1.05" fill="currentColor" />
+    </svg>
+  );
+}
+
 /**
- * Top bar. Right side, left → right:  [블로그]  [GitHub]  [업데이트 확인 ⟳]  [환경설정 ⚙]
+ * Top bar. Right side, left → right:  [블로그]  [GitHub]  [업데이트 확인 ⟳]  [정보 ?]  [환경설정 ⚙]
  *
  * @param {{
  *   settingsOpen: boolean,
@@ -106,19 +120,12 @@ export default function TopBar({ settingsOpen, onToggleSettings, onGoHome }) {
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
             type="button"
-            className="shrink-0 rounded-md transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-app-accent/40"
+            className="flex min-w-0 items-center gap-2 rounded-md text-left transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-app-accent/40"
             title="홈으로"
             aria-label="홈으로"
             onClick={() => onGoHome?.()}
           >
             <AppLogo size={32} />
-          </button>
-          <button
-            type="button"
-            className="flex min-w-0 items-baseline gap-2 rounded-md text-left transition-opacity hover:opacity-80"
-            onClick={showAbout}
-            aria-label={`${appInfo.name} 정보 보기`}
-          >
             <span className="truncate text-sm font-semibold text-slate-800">{appInfo.name}</span>
             <span className="shrink-0 text-xs font-medium text-slate-400">v{appInfo.version}</span>
           </button>
@@ -154,6 +161,16 @@ export default function TopBar({ settingsOpen, onToggleSettings, onGoHome }) {
             onClick={handleUpdateCheck}
           >
             <UpdateCheckIcon />
+          </button>
+
+          <button
+            type="button"
+            className={iconBtnClass}
+            aria-label={`${appInfo.name} 정보 보기`}
+            title="정보"
+            onClick={showAbout}
+          >
+            <HelpIcon />
           </button>
 
           <button

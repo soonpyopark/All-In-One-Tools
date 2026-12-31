@@ -480,7 +480,7 @@ function registerIpc() {
     return { ok: true, width, height };
   });
 
-  /** 상단 앱 이름 클릭: 스플래시 형태의 정보 창을 토글한다. */
+  /** 상단 물음표 아이콘 클릭: 스플래시 형태의 정보 창을 토글한다. */
   handleTrusted('frame:showAboutSplash', () => toggleAboutSplash({ iconPath: resolveIconPath() }));
 }
 

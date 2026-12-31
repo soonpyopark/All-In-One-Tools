@@ -4,10 +4,11 @@ import { useAppInfo } from '../../context/AppInfoContext.jsx';
 import { useDialog } from '../../context/DialogContext.jsx';
 import { JobActivityProvider, useJobActivity } from '../../context/JobActivityContext.jsx';
 import PluginPage from '../../features/plugins/PluginPage.jsx';
+import UserReactPluginPage from '../../features/plugins/UserReactPluginPage.jsx';
 import { FEATURES } from '../../features/registry.js';
 import { api, getNative } from '../../lib/apiClient.js';
 import { CLOCK_HOUR12_EVENT } from '../../lib/clockHour12.js';
-import { PINNED_FEATURE_IDS, canFavoriteFeature, orderFeatures } from '../../lib/featureOrder.js';
+import { DEFAULT_FEATURE_FAVORITES, PINNED_FEATURE_IDS, canFavoriteFeature, orderFeatures } from '../../lib/featureOrder.js';
 import { resetWindowSize } from '../../lib/resetWindowSize.js';
 import { runStartupUpdateCheck } from '../../lib/updateCheckUi.js';
 import SettingsView from '../settings/SettingsView.jsx';
@@ -37,6 +38,9 @@ const pageScroller = (main) => {
   const active = main.querySelector('[data-feature-page][data-active="true"]');
   if (active instanceof HTMLElement) {
     const inner = active.firstElementChild;
+    // 안쪽 화면이 넘치면 그쪽을, 아니면 페이지 칸 자체를 스크롤 대상으로 본다.
+    if (inner instanceof HTMLElement && inner.scrollHeight > inner.clientHeight + 1) return inner;
+    if (active.scrollHeight > active.clientHeight + 1) return active;
     if (inner instanceof HTMLElement) return inner;
     return active;
   }
@@ -66,6 +70,7 @@ function AppShellInner() {
   const [pluginFeatures, setPluginFeatures] = useState(/** @type {import('../../features/registry.js').FeatureDefinition[]} */ ([]));
   const [pluginErrors, setPluginErrors] = useState(/** @type {{ id: string, error: string }[]} */ ([]));
   const [pluginGuidePath, setPluginGuidePath] = useState('');
+  const [userPluginsDir, setUserPluginsDir] = useState('');
   const sidebarClockLabel = formatClockTime(now, { hour12: clockHour12, withSeconds: true });
   // 접힌 메뉴(w-14): 오전/오후 한글은 줄바꿈으로 높이가 늘어나 compact(2:05pm) 사용
   const sidebarClockShort = formatClockTime(now, {
@@ -97,6 +102,14 @@ function AppShellInner() {
     () => features.filter((feature) => !PINNED_FEATURE_IDS.includes(feature.id)),
     [features],
   );
+  const coreScrollFeatures = useMemo(
+    () => scrollFeatures.filter((feature) => !feature.pluginId),
+    [scrollFeatures],
+  );
+  const pluginScrollFeatures = useMemo(
+    () => scrollFeatures.filter((feature) => Boolean(feature.pluginId)),
+    [scrollFeatures],
+  );
   const [activeId, setActiveId] = useState(FEATURES[0]?.id ?? '');
   const active = features.find((feature) => feature.id === activeId) ?? features[0];
   /** 플로팅 런처에서 요청한 바로가기 편집 id */
@@ -119,27 +132,49 @@ function AppShellInner() {
     });
   }, [activeId, features]);
 
-  const loadPlugins = useCallback(async () => {
+  const loadPlugins = useCallback(async (options = {}) => {
     try {
       const result = await api('plugins.list');
       const plugins = Array.isArray(result?.plugins) ? result.plugins : [];
-      setPluginFeatures(
-        plugins.map((plugin) => ({
+      const platform = appInfo?.platform || (typeof process !== 'undefined' ? process.platform : '');
+      const nextFeatures = plugins
+        .filter((plugin) => !Array.isArray(plugin.platforms) || plugin.platforms.length === 0 || plugin.platforms.includes(platform))
+        .map((plugin) => ({
           id: String(plugin.featureId || `plugin-${plugin.id}`),
           label: String(plugin.name || plugin.id),
           icon: String(plugin.icon || '🧩'),
-          description: String(plugin.description || '폴더에 넣은 HTML 플러그인입니다.'),
-          color: /** @type {[string, string]} */ (['#a78bfa', '#7c3aed']),
+          description: String(plugin.description || '플러그인 프로그램입니다.'),
+          author: String(plugin.author || ''),
+          color: /** @type {[string, string]} */ (
+            Array.isArray(plugin.color) && plugin.color.length >= 2
+              ? [String(plugin.color[0]), String(plugin.color[1])]
+              : ['#a78bfa', '#7c3aed']
+          ),
+          platforms: Array.isArray(plugin.platforms) ? plugin.platforms : undefined,
           pluginId: String(plugin.id || ''),
-          component: PluginPage,
-        })),
-      );
+          bundled: plugin.bundled === true,
+          runtime: plugin.runtime === 'react' ? 'react' : 'html',
+          component: plugin.runtime === 'react' ? UserReactPluginPage : PluginPage,
+        }));
+      setPluginFeatures(nextFeatures);
       setPluginErrors(Array.isArray(result?.errors) ? result.errors : []);
       setPluginGuidePath(typeof result?.guidePath === 'string' ? result.guidePath : '');
+      setUserPluginsDir(typeof result?.pluginsDir === 'string' ? result.pluginsDir : '');
+      // 홈의 다시 읽기만 열린 플러그인 화면을 다시 연다. 창 포커스 때는 메뉴만 갱신한다.
+      if (options.remount) {
+        setResetKeys((prev) => {
+          const next = { ...prev };
+          for (const feature of nextFeatures) {
+            next[feature.id] = (next[feature.id] || 0) + 1;
+          }
+          return next;
+        });
+      }
     } catch {
       // 목록을 못 읽어도 기본 메뉴는 그대로 둔다
     }
-  }, []);
+  }, [appInfo?.platform]);
+  const reloadPlugins = useCallback(() => loadPlugins({ remount: true }), [loadPlugins]);
 
   useEffect(() => {
     let alive = true;
@@ -308,9 +343,12 @@ function AppShellInner() {
       });
       if (!ok) return;
       setFeatureOrder([]);
-      setFeatureFavorites([]);
+      setFeatureFavorites([...DEFAULT_FEATURE_FAVORITES]);
       try {
-        const settings = await api('settings.update', { featureOrder: [], featureFavorites: [] });
+        const settings = await api('settings.update', {
+          featureOrder: [],
+          featureFavorites: [...DEFAULT_FEATURE_FAVORITES],
+        });
         if (Array.isArray(settings?.featureOrder)) setFeatureOrder(settings.featureOrder);
         if (Array.isArray(settings?.featureFavorites)) setFeatureFavorites(settings.featureFavorites);
       } catch {
@@ -507,7 +545,28 @@ function AppShellInner() {
                   ref={sidebarNavRef}
                   className="sidebar-nav-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
                 >
-                  {scrollFeatures.map((feature) => renderNavButton(feature))}
+                  {coreScrollFeatures.length > 0 ? (
+                    <>
+                      {!sidebarCollapsed ? (
+                        <p className="mb-1 px-3 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          기본 프로그램
+                        </p>
+                      ) : null}
+                      {coreScrollFeatures.map((feature) => renderNavButton(feature))}
+                    </>
+                  ) : null}
+                  {pluginScrollFeatures.length > 0 ? (
+                    <>
+                      {!sidebarCollapsed ? (
+                        <p className="mb-1 mt-2 px-3 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          플러그인
+                        </p>
+                      ) : (
+                        <div className="mx-auto mb-1 mt-1 h-px w-6 bg-white/15" aria-hidden="true" />
+                      )}
+                      {pluginScrollFeatures.map((feature) => renderNavButton(feature))}
+                    </>
+                  ) : null}
                 </div>
                 {navOverflow.pageable ? (
                   <button
@@ -622,7 +681,7 @@ function AppShellInner() {
                   key={`${feature.id}:${resetKey}`}
                   data-feature-page
                   data-active={isActive ? 'true' : 'false'}
-                  className={isActive ? 'absolute inset-0' : 'hidden'}
+                  className={isActive ? 'absolute inset-0 overflow-auto' : 'hidden'}
                   aria-hidden={isActive ? undefined : true}
                 >
                   <Comp
@@ -635,7 +694,14 @@ function AppShellInner() {
                     onToggleFavorite={feature.id === 'home' ? toggleFeatureFavorite : undefined}
                     pluginErrors={feature.id === 'home' ? pluginErrors : undefined}
                     pluginGuidePath={feature.id === 'home' ? pluginGuidePath : undefined}
-                    onReloadPlugins={feature.id === 'home' ? loadPlugins : undefined}
+                    userPluginsDir={feature.id === 'home' ? userPluginsDir : undefined}
+                    onReloadPlugins={
+                      feature.id === 'home'
+                        ? reloadPlugins
+                        : feature.id === 'plugin-manager'
+                          ? loadPlugins
+                          : undefined
+                    }
                     editItemId={feature.id === 'launcher' ? launcherEditId : undefined}
                     onEditItemHandled={
                       feature.id === 'launcher' ? () => setLauncherEditId(null) : undefined

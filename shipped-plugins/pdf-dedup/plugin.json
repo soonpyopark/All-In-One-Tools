@@ -1,0 +1,19 @@
+{
+  "id": "pdf-dedup",
+  "name": "PDF 중복페이지 정리",
+  "icon": "🧹",
+  "description": "PDF 에서 비슷한 페이지를 찾아 제거합니다. (연속 / 문서 전체)",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "pdf-dedup",
+    "pdf"
+  ],
+  "color": [
+    "#2dd4bf",
+    "#0f9488"
+  ],
+  "runtime": "react",
+  "entry": "PdfDedupPage.jsx",
+  "author": "daniel"
+}

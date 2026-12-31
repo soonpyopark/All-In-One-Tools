@@ -1,0 +1,15 @@
+{
+  "id": "kordoc-convert",
+  "name": "마크다운 변환",
+  "icon": "📑",
+  "description": "문서 하나 또는 여러 파일을 마크다운으로",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#60a5fa",
+    "#2563eb"
+  ],
+  "runtime": "react",
+  "entry": "ConvertPage.jsx",
+  "author": "daniel"
+}

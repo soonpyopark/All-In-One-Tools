@@ -1,7 +1,7 @@
 {
   "name": "all-tools",
   "productName": "AllTools",
-  "version": "1.0.3-2",
+  "version": "1.0.3-3",
   "description": "All-Tools: Electron app with video-to-GIF conversion and extensible tools.",
   "main": "main.js",
   "type": "module",
@@ -13,7 +13,9 @@
     "prepare:icons": "node scripts/prepare-icons.mjs",
     "prepare:ocr": "node scripts/ensure-ocr-models.mjs",
     "prepare:mr": "node scripts/ensure-mr-models.mjs",
-    "build": "npm run prepare:icons && npm run prepare:ocr && npm run prepare:mr && vite build",
+    "prepare:kordoc-templates": "node scripts/prepare-kordoc-templates.mjs",
+    "build": "npm run prepare:icons && npm run prepare:ocr && npm run prepare:mr && npm run prepare:kordoc-templates && vite build",
+    "pack:plugins": "node scripts/pack-plugins.mjs",
     "build:release": "node scripts/build-release.mjs",
     "build:release:mac": "node scripts/build-release-mac.mjs",
     "version:bump": "node scripts/bump-version.mjs",
@@ -41,12 +43,19 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
+    "@hyzyla/pdfium": "^3.0.1",
     "@napi-rs/canvas": "^1.2.1",
     "@nuintun/qrcode": "^5.1.0",
     "@nut-tree-fork/nut-js": "^4.2.6",
+    "cfb": "^1.2.2",
+    "esbuild": "^0.28.2",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",
     "jsqr": "^1.4.0",
+    "jszip": "^3.10.2",
+    "kordoc": "^4.26.35",
+    "libheif-js": "^1.23.7",
+    "marked": "^18.4.5",
     "mupdf": "^1.28.6",
     "onnxruntime-node": "^1.31.1",
     "pdf-lib": "^1.17.1",
@@ -70,6 +79,8 @@
       "shared/**/*",
       "dist/**/*",
       "plugin-sdk/**/*",
+      "shipped-plugins/_kordoc/**/*",
+      "shipped-plugins/batch/**/*",
       "package.json"
     ],
     "asar": true,
@@ -88,7 +99,16 @@
       "node_modules/sherpa-onnx-linux-arm64/**/*",
       "electron/services/mrOnnxWorker.cjs",
       "electron/hwpMerge/**/*",
-      "electron/excel/**/*"
+      "electron/reportMerge/runtime/**/*",
+      "electron/neis/**/*",
+      "node_modules/kordoc/**",
+      "node_modules/@hyzyla/**",
+      "electron/excel/**/*",
+      "shipped-plugins/_kordoc/**/*",
+      "shipped-plugins/batch/**/*",
+      "plugin-sdk/**/*",
+      "node_modules/esbuild/**/*",
+      "node_modules/@esbuild/**/*"
     ],
     "extraResources": [
       {
@@ -112,6 +132,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "build/kordoc-templates",
+        "to": "kordoc-templates"
+      },
+      {
+        "from": "electron/reportMerge/runtime",
+        "to": "hwp-merge"
       },
       {
         "from": "resources/asar-fallback",

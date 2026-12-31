@@ -1,0 +1,15 @@
+{
+  "id": "subnet",
+  "name": "서브넷 계산기",
+  "icon": "🧮",
+  "description": "IPv4 주소와 서브넷마스크로 네트워크·브로드캐스트 주소와 사용 가능한 호스트 범위를 계산합니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#ffb454",
+    "#e8791a"
+  ],
+  "runtime": "react",
+  "entry": "SubnetPage.jsx",
+  "author": "daniel"
+}

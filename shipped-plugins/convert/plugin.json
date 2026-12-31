@@ -1,0 +1,18 @@
+{
+  "id": "convert",
+  "name": "Movie2GIF 변환",
+  "icon": "🎞️",
+  "description": "동영상을 GIF 로 변환합니다. 용량 프리셋으로 FPS·너비를 맞출 수 있습니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "convert"
+  ],
+  "color": [
+    "#5ca6ff",
+    "#2f6be5"
+  ],
+  "runtime": "react",
+  "entry": "ConvertPage.jsx",
+  "author": "daniel"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "adjust",
+  "name": "피치, 볼륨 조절 & MR 제작",
+  "icon": "🎛️",
+  "description": "영상·음원의 피치·볼륨 조절과 MR(보컬 제거) 제작을 합니다.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": [
+    "convert"
+  ],
+  "color": [
+    "#b79cff",
+    "#7d58df"
+  ],
+  "runtime": "react",
+  "entry": "AdjustPage.jsx",
+  "author": "daniel"
+}

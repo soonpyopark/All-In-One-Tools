@@ -3,10 +3,11 @@
  * - `home` → `launcher` 항상 맨 앞 고정 (즐겨찾기 대상 아님)
  * - 그다음 즐겨찾기 메뉴
  * - 나머지는 `orderIds` 순 → 등록 순
- * - Windows 시스템 관리 바로 위는 (즐겨찾기 아닌) `clock` → `subnet` 고정
+ * - Windows 시스템 관리 바로 위는 (즐겨찾기 아닌) `clock` 고정
  */
 export {
   PINNED_FEATURE_IDS,
+  DEFAULT_FEATURE_FAVORITES,
   canFavoriteFeature,
   normalizeFeatureFavorites,
   normalizeFeatureOrder,
@@ -37,14 +38,11 @@ export function orderFeatures(features, orderIds, favoriteIds = []) {
   }
 
   const clock = byId.get('clock');
-  const subnet = byId.get('subnet');
   const clockPinnedTail = Boolean(clock) && !favSet.has('clock');
-  const subnetPinnedTail = Boolean(subnet) && !favSet.has('subnet');
 
   const free = list.filter((feature) => {
     if (feature.id === 'home' || feature.id === 'launcher') return false;
     if (feature.id === 'clock' && clockPinnedTail) return false;
-    if (feature.id === 'subnet' && subnetPinnedTail) return false;
     return true;
   });
 
@@ -56,7 +54,7 @@ export function orderFeatures(features, orderIds, favoriteIds = []) {
   for (const raw of Array.isArray(orderIds) ? orderIds : []) {
     const id = String(raw ?? '');
     if (!id || id === 'home' || id === 'launcher' || seen.has(id)) continue;
-    if ((id === 'clock' && clockPinnedTail) || (id === 'subnet' && subnetPinnedTail)) continue;
+    if (id === 'clock' && clockPinnedTail) continue;
     const feature = freeById.get(id);
     if (!feature) continue;
     orderedFree.push(feature);
@@ -76,14 +74,12 @@ export function orderFeatures(features, orderIds, favoriteIds = []) {
   for (const feature of nonFav) {
     if (feature.id === 'windows-system') {
       if (clockPinnedTail && clock) restOut.push(clock);
-      if (subnetPinnedTail && subnet) restOut.push(subnet);
       tailPlaced = true;
     }
     restOut.push(feature);
   }
   if (!tailPlaced) {
     if (clockPinnedTail && clock) restOut.push(clock);
-    if (subnetPinnedTail && subnet) restOut.push(subnet);
   }
 
   return [...pinned, ...favorites, ...restOut];

@@ -1,0 +1,15 @@
+{
+  "id": "seal",
+  "name": "도장 날인",
+  "icon": "💮",
+  "description": "(인) 자리에 도장을 얹음",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "color": [
+    "#f472b6",
+    "#db2777"
+  ],
+  "runtime": "react",
+  "entry": "SealPage.jsx",
+  "author": "daniel"
+}

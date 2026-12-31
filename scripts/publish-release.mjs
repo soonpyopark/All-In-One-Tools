@@ -10,7 +10,7 @@
  *   1. 점검: package.json 버전 = APP_VERSION, main 브랜치, 작업 트리 깨끗함, 이 플랫폼의 산출물 존재
  *   2. 태그 `v1.0.1-N`(APP_GIT_TAG) 생성 → main 과 태그를 GitHub 로 push
  *   3. GitHub Release(제목 `v1.0.1.N`)를 만들고 산출물을 올림
- *        Windows: .msi + 포터블 .zip      macOS: .dmg
+ *        Windows: .msi + 포터블 .zip + 공식 플러그인 zip·plugins.json      macOS: .dmg + 같은 플러그인 파일
  *      릴리스가 이미 있으면(예: Windows 가 먼저 올린 뒤 macOS) 파일만 추가로 올린다.
  *      새 릴리스 본문의 「이전 버전 이력」에는 버전 범위와 주요 변경 요약만 넣는다.
  *   4. 업로드를 확인한 뒤에만 **이전 릴리스와 이전 태그를 모두 삭제** (원격 + 로컬)
@@ -94,7 +94,25 @@ function findArtifacts() {
       );
     }
   }
-  return wanted.sort().map((name) => path.join(releaseDir, name));
+  const pluginFiles = findPluginArtifacts();
+  return [...wanted.sort(), ...pluginFiles].map((name) => path.join(releaseDir, name));
+}
+
+/** 본체와 따로 올리는 공식 플러그인 목록과 zip. */
+function findPluginArtifacts() {
+  const catalogPath = path.join(releaseDir, 'plugins.json');
+  if (!fs.existsSync(catalogPath)) {
+    fail('release/plugins.json 이 없습니다. 먼저 build:release 를 실행하세요.');
+  }
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  const names = ['plugins.json'];
+  if (catalog?.bundle?.file) names.push(String(catalog.bundle.file));
+  for (const plugin of Array.isArray(catalog?.plugins) ? catalog.plugins : []) {
+    if (plugin?.file) names.push(String(plugin.file));
+  }
+  const missing = names.filter((name) => !fs.existsSync(path.join(releaseDir, name)));
+  if (missing.length > 0) fail(`공식 플러그인 산출물이 없습니다: ${missing.join(', ')}`);
+  return [...new Set(names)].sort();
 }
 
 function semverOf(version) {
