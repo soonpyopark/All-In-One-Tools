@@ -7,8 +7,8 @@ const tabBtn =
   'rounded-md border px-3 py-1.5 text-sm transition';
 const actionBtn =
   'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-app-accent hover:text-app-accent disabled:opacity-50';
-/** 공식 플러그인 행의 버튼 자리. 설치 뒤에도 같은 높이를 유지한다. */
-const officialActionSlot = 'flex h-9 items-center gap-1.5 whitespace-nowrap';
+/** 공식 플러그인 행의 버튼 자리. 설치 뒤에도 같은 높이를 유지하고, 오른쪽을 모두 받기 버튼에 맞춘다. */
+const officialActionSlot = 'flex h-9 items-center justify-end gap-1.5 whitespace-nowrap';
 
 /**
  * 플러그인 목록·추가·삭제와 개발 안내를 앱 안에서 다룬다.
@@ -305,23 +305,24 @@ export default function PluginManagePage({ onReloadPlugins }) {
               {officialError ? <p className="mt-2 text-sm text-red-600">{officialError}</p> : null}
               {officialPlugins.length > 0 ? (
                 <div className="mt-3 overflow-auto">
-                  <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
+                  <table className="w-full min-w-[44rem] table-fixed border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 text-xs text-slate-500">
                         <th className="py-2 pr-3 font-medium">이름</th>
                         <th className="py-2 pr-3 font-medium">id</th>
-                        <th className="py-2 pr-3 font-medium">버전</th>
-                        <th className="py-2 pr-3 font-medium">상태</th>
-                        <th className="py-2 font-medium">설치</th>
+                        <th className="w-16 py-2 pr-3 font-medium">버전</th>
+                        <th className="w-24 py-2 pr-3 font-medium">상태</th>
+                        {/* 설치 칸은 늘어나지 않게 고정하고, 모두 받기 버튼과 오른쪽을 맞춘다. */}
+                        <th className="w-[11.75rem] whitespace-nowrap py-2 text-right font-medium">설치</th>
                       </tr>
                     </thead>
                     <tbody>
                       {officialPlugins.map((plugin) => (
                         <tr key={plugin.id} className="border-b border-slate-100 align-middle">
-                          <td className="h-[3.25rem] py-2 pr-3 align-middle font-medium text-slate-800">{plugin.name}</td>
-                          <td className="h-[3.25rem] py-2 pr-3 align-middle font-mono text-xs text-slate-600">{plugin.id}</td>
-                          <td className="h-[3.25rem] py-2 pr-3 align-middle text-slate-600">{plugin.version}</td>
-                          <td className="h-[3.25rem] py-2 pr-3 align-middle text-slate-600">{officialStateLabel(plugin)}</td>
+                          <td className="h-[3.25rem] break-words py-2 pr-3 align-middle font-medium text-slate-800">{plugin.name}</td>
+                          <td className="h-[3.25rem] break-all py-2 pr-3 align-middle font-mono text-xs text-slate-600">{plugin.id}</td>
+                          <td className="h-[3.25rem] whitespace-nowrap py-2 pr-3 align-middle text-slate-600">{plugin.version}</td>
+                          <td className="h-[3.25rem] whitespace-nowrap py-2 pr-3 align-middle text-slate-600">{officialStateLabel(plugin)}</td>
                           <td className="h-[3.25rem] py-2 align-middle">
                             <div className={officialActionSlot}>
                               {plugin.state === 'missing' || plugin.state === 'update' ? (
