@@ -7,8 +7,8 @@ const tabBtn =
   'rounded-md border px-3 py-1.5 text-sm transition';
 const actionBtn =
   'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-app-accent hover:text-app-accent disabled:opacity-50';
-/** 공식 플러그인 행의 받기 버튼 자리. 설치 뒤에도 같은 높이를 유지한다. */
-const officialActionSlot = 'flex h-9 items-center';
+/** 공식 플러그인 행의 버튼 자리. 설치 뒤에도 같은 높이를 유지한다. */
+const officialActionSlot = 'flex h-9 items-center gap-1.5 whitespace-nowrap';
 
 /**
  * 플러그인 목록·추가·삭제와 개발 안내를 앱 안에서 다룬다.
@@ -195,6 +195,11 @@ export default function PluginManagePage({ onReloadPlugins }) {
       await loadOfficial();
     });
 
+  const downloadOfficial = (plugin) =>
+    run(async () => {
+      await api('plugins.downloadOfficial', { id: plugin.id });
+    });
+
   const installOfficial = (plugin) =>
     run(async () => {
       const overwrite = plugin.state === 'update';
@@ -251,7 +256,7 @@ export default function PluginManagePage({ onReloadPlugins }) {
         <section>
           <h1 className="m-0 text-xl font-semibold text-slate-900">플러그인 관리</h1>
           <p className="mt-1 text-sm text-slate-500">
-            공식 플러그인을 받고, 사용자 플러그인을 추가·삭제하며, 개발 안내를 앱 안에서 보고 복사합니다.
+            공식 플러그인을 다운로드하거나 바로 설치하고, 사용자 플러그인을 추가·삭제하며, 개발 안내를 앱 안에서 보고 복사합니다.
           </p>
         </section>
 
@@ -292,7 +297,7 @@ export default function PluginManagePage({ onReloadPlugins }) {
                 </div>
               </div>
               <p className="mt-2 text-sm text-slate-500">
-                배포본에는 공식 플러그인이 들어 있지 않습니다. 여기서 받거나, 릴리스의 zip 을 zip에서 추가로 설치합니다.
+                배포본에는 공식 플러그인이 들어 있지 않습니다. 여기서 다운로드하거나 바로 설치하고, 저장한 zip 이나 릴리스의 zip 은 zip에서 추가로 설치합니다.
               </p>
               {officialSource === 'local' ? (
                 <p className="mt-2 text-xs text-slate-500">개발 중이라 이 프로젝트의 release 폴더 목록을 사용합니다.</p>
@@ -300,14 +305,14 @@ export default function PluginManagePage({ onReloadPlugins }) {
               {officialError ? <p className="mt-2 text-sm text-red-600">{officialError}</p> : null}
               {officialPlugins.length > 0 ? (
                 <div className="mt-3 overflow-auto">
-                  <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+                  <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 text-xs text-slate-500">
                         <th className="py-2 pr-3 font-medium">이름</th>
                         <th className="py-2 pr-3 font-medium">id</th>
                         <th className="py-2 pr-3 font-medium">버전</th>
                         <th className="py-2 pr-3 font-medium">상태</th>
-                        <th className="py-2 font-medium">받기</th>
+                        <th className="py-2 font-medium">설치</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -320,14 +325,24 @@ export default function PluginManagePage({ onReloadPlugins }) {
                           <td className="h-[3.25rem] py-2 align-middle">
                             <div className={officialActionSlot}>
                               {plugin.state === 'missing' || plugin.state === 'update' ? (
-                                <button
-                                  type="button"
-                                  className={actionBtn}
-                                  disabled={busy}
-                                  onClick={() => void installOfficial(plugin)}
-                                >
-                                  {plugin.state === 'update' ? '업데이트' : '받기'}
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    className={actionBtn}
+                                    disabled={busy}
+                                    onClick={() => void downloadOfficial(plugin)}
+                                  >
+                                    다운로드
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={actionBtn}
+                                    disabled={busy}
+                                    onClick={() => void installOfficial(plugin)}
+                                  >
+                                    {plugin.state === 'update' ? '업데이트' : '바로설치'}
+                                  </button>
+                                </>
                               ) : (
                                 <span className="text-xs text-slate-400">—</span>
                               )}
@@ -464,33 +479,34 @@ function PluginTable({ title, plugins, empty, onRemove, busy }) {
         <p className="mt-2 text-sm text-slate-500">{empty}</p>
       ) : (
         <div className="mt-3 overflow-auto">
-          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+          <table className="w-full min-w-[36rem] table-fixed border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs text-slate-500">
-                <th className="py-2 pr-3 font-medium">이름</th>
-                <th className="py-2 pr-3 font-medium">개발자</th>
-                <th className="py-2 pr-3 font-medium">id</th>
-                <th className="py-2 pr-3 font-medium">방식</th>
+                <th className="w-[16%] py-2 pr-3 font-medium">이름</th>
+                <th className="w-[10%] py-2 pr-3 font-medium">개발자</th>
+                <th className="w-[22%] py-2 pr-3 font-medium">id</th>
+                <th className="w-16 py-2 pr-3 font-medium">방식</th>
+                {/* 설명 칸이 남은 너비를 쓰도록 해서 삭제 버튼이 한 줄로 남게 한다. */}
                 <th className="py-2 pr-3 font-medium">설명</th>
-                {onRemove ? <th className="py-2 font-medium">관리</th> : null}
+                {onRemove ? <th className="w-14 whitespace-nowrap py-2 font-medium">관리</th> : null}
               </tr>
             </thead>
             <tbody>
               {plugins.map((plugin) => (
                 <tr key={plugin.id} className="border-b border-slate-100 align-top">
-                  <td className="py-2 pr-3 font-medium text-slate-800">
+                  <td className="break-words py-2 pr-3 font-medium text-slate-800">
                     <span className="mr-1">{plugin.icon}</span>
                     {plugin.name}
                   </td>
-                  <td className="py-2 pr-3 text-slate-600">{plugin.author || '—'}</td>
-                  <td className="py-2 pr-3 font-mono text-xs text-slate-600">{plugin.id}</td>
-                  <td className="py-2 pr-3 text-slate-600">{plugin.runtime === 'react' ? 'React' : 'HTML'}</td>
-                  <td className="py-2 pr-3 text-slate-600">{plugin.description || '—'}</td>
+                  <td className="break-words py-2 pr-3 text-slate-600">{plugin.author || '—'}</td>
+                  <td className="break-all py-2 pr-3 font-mono text-xs text-slate-600">{plugin.id}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 text-slate-600">{plugin.runtime === 'react' ? 'React' : 'HTML'}</td>
+                  <td className="min-w-0 break-words py-2 pr-3 text-slate-600">{plugin.description || '—'}</td>
                   {onRemove ? (
-                    <td className="py-2">
+                    <td className="whitespace-nowrap py-2">
                       <button
                         type="button"
-                        className="rounded-md border border-red-200 px-2 py-1 text-xs text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                        className="whitespace-nowrap rounded-md border border-red-200 px-2 py-1 text-xs text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                         disabled={busy}
                         onClick={() => onRemove(plugin)}
                       >

@@ -29,7 +29,7 @@ export const APP_FILE_NAME = 'AllTools';
  * - Git 태그·GitHub Release: `v1.0.1-N`  (하이픈) ← `APP_GIT_TAG`
  * - `package.json` version: `1.0.1-N`  (electron-builder semver)
  */
-export const APP_VERSION = '1.0.3.7';
+export const APP_VERSION = '1.0.3.8';
 
 /**
  * Git 태그 문자열. `1.0.1.5` → `v1.0.1-5`
@@ -51,7 +51,7 @@ export const APP_GIT_TAG = formatAppGitTag(APP_VERSION);
  * Package build id (YYMMDD_HHMMSS). Rewritten by `npm run build:release*`
  * (scripts/sync-build-stamp.mjs); matches the suffix of the produced files.
  */
-export const APP_BUILD_STAMP = '270101_123628';
+export const APP_BUILD_STAMP = '270101_131811';
 
 /**
  * GitHub repository (`owner/repo`) whose latest release is used by the

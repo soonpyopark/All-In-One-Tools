@@ -17,6 +17,7 @@ import {
 } from '../electron/plugins/pluginCatalog.js';
 import { prepareUserReactPlugin } from '../electron/plugins/compileReactPlugin.js';
 import { SHIPPED_USER_PLUGIN_IDS } from '../electron/plugins/pluginCatalog.js';
+import { fetchOfficialPluginZip } from '../electron/plugins/pluginDownload.js';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -46,6 +47,10 @@ test('개발 중 처음 실행하면 공식 사용자 플러그인과 개발 안
   assert.equal(result.plugins.find((plugin) => plugin.id === 'kordoc-convert')?.name, '마크다운 변환');
   assert.equal(result.plugins.some((plugin) => plugin.id === 'batch'), false);
   assert.equal(result.plugins.find((plugin) => plugin.id === 'report-merge')?.platforms?.[0], 'win32');
+  assert.equal(result.plugins.find((plugin) => plugin.id === 'daniel-daegu-education-contacts')?.featureId, 'daniel-daegu-education-contacts');
+  assert.equal(result.plugins.find((plugin) => plugin.id === 'daniel-daegu-education-contacts')?.name, '대구교육 연락처 찾기');
+  assert.equal(result.plugins.find((plugin) => plugin.id === 'daniel-daegu-education-contacts')?.platforms?.[0], 'win32');
+  assert.equal(existsSync(path.join(stateRoot, 'plugins', 'daniel-daegu-education-contacts', 'dge_contacts.json')), true);
   assert.equal(result.plugins.some((plugin) => plugin.id === 'convert' && plugin.name === '마크다운 변환'), false);
   assert.equal(result.plugins.find((plugin) => plugin.id === 'excel-merge')?.bundled, false);
   assert.equal(result.plugins.find((plugin) => plugin.id === 'excel-merge')?.author, 'daniel');
@@ -130,6 +135,8 @@ test('개발 안내는 앱에서 읽을 본문을 돌려준다', (t) => {
   assert.match(guide.text, /시작 문구/);
   assert.match(guide.text, /개발자이름-기능이름/);
   assert.match(guide.text, /author/);
+  assert.match(guide.text, /인터넷 연결은 본체가 한다/);
+  assert.match(guide.text, /바로설치/);
 });
 
 test('숫자 더하기 예제는 처음 실행해도 넣지 않는다', (t) => {
@@ -404,6 +411,14 @@ test('설치본에서 한글 파일명이 깨진 개발 안내도 읽는다', (t
   const guide = readPluginGuide();
   assert.match(guide.text, /플러그인 개발 안내/);
   assert.equal(existsSync(path.join(stateRoot, 'plugins', '플러그인-개발안내.md')), true);
+});
+
+test('공식 플러그인 zip 은 확인 값을 검사한 뒤 내려받는다', async (t) => {
+  useTempPlugins(t);
+  const zip = await fetchOfficialPluginZip('date-calc');
+  assert.equal(zip.fileName, 'AllTools_plugin_date-calc.zip');
+  assert.equal(zip.data.subarray(0, 2).toString('utf8'), 'PK');
+  assert.equal(zip.plugin.id, 'date-calc');
 });
 
 test('설치본 shared 는 asar 밖 unpacked 폴더에서 읽는다', (t) => {

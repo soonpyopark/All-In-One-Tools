@@ -399,7 +399,7 @@ export default function HomePage({
         <section className="rounded-lg border border-app-border bg-white p-5 shadow-sm">
           <h2 className="m-0 text-sm font-semibold text-slate-800">플러그인</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            공식 플러그인은 플러그인 관리에서 받습니다. 다른 사람이 만든 플러그인은 개발 안내의 시작 문구로 만든 뒤, 폴더나 zip 으로 추가합니다.
+            공식 플러그인은 플러그인 관리에서 다운로드하거나 바로 설치합니다. 다른 사람이 만든 플러그인은 개발 안내의 시작 문구로 만든 뒤, 폴더나 zip 으로 추가합니다.
           </p>
           {userPluginsDir ? (
             <p className="mt-2 break-all text-xs text-slate-500">사용자 플러그인: {userPluginsDir}</p>

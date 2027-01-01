@@ -4,6 +4,52 @@
     linear-gradient(#f8fafc, #f1f5f9);
 }
 
+/* 본체 화면 높이에 맞추고, 기관 목록만 안에서 스크롤한다. */
+.dge-page-fill {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dge-page-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-height: 0;
+}
+
+.dge-page-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+
+.dge-settings-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dge-settings-card > * {
+  flex-shrink: 0;
+}
+
+.dge-settings-list {
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-shrink: 1;
+  overflow: auto;
+}
+
+.dge-settings-actions {
+  flex: 0 0 auto;
+}
+
 .dge-layout {
   grid-template-columns: minmax(0, 1fr);
 }

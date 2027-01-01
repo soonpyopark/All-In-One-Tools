@@ -6,7 +6,7 @@
 
 로컬 전용 Electron 도구 모음입니다. 로그인·회원·웹 접속 없이 이 PC에서만 동작하며, **기능만 추가**하면 된다. 플러그인 API 확장은 이 저장소에서 이어가고, 이전 소스는 [All-In-One-Tools-legacy](https://github.com/soonpyopark/All-In-One-Tools-legacy) 에 보관합니다.
 
-본체 기능: 매크로 & 화면 캡처, 이미지 자르기 & PDF 저장, OCR 변환(PDF & 이미지), USB 카메라 녹화(Windows), 런처, 시간 & 알람, Windows 시스템 관리(Windows 전용), 플러그인 관리. 엑셀·한글·PDF 도구와 날짜 계산기, 서브넷 계산기, 파일명 일괄 변경, QR, Movie2GIF, GIF 이어붙이기, 피치·볼륨·MR, All Tools for Work 의 업무·한글 문서 메뉴는 공식 플러그인으로 따로 받아 `data/plugins` 에 넣습니다. 다른 HTML 플러그인도 같은 폴더에 넣으면 메뉴가 추가됩니다. PDF 페이지 순서·합치기·서명 등 편집은 [Tiny PDF Editor](https://github.com/soonpyopark/Tiny-PDF-Editor/releases) 를 사용합니다. 런처에는 [출장 경로 찾기(Path Finder)](https://pathfinder-eight-pearl.vercel.app/) 기본 바로가기가 포함됩니다.
+본체 기능: 매크로 & 화면 캡처, 이미지 자르기 & PDF 저장, OCR 변환(PDF & 이미지), USB 카메라 녹화(Windows), 런처, 시간 & 알람, Windows 시스템 관리(Windows 전용), 플러그인 관리. 엑셀·한글·PDF 도구와 날짜 계산기, 서브넷 계산기, 파일명 일괄 변경, QR, Movie2GIF, GIF 이어붙이기, 피치·볼륨·MR, All Tools for Work 의 업무·한글 문서 메뉴, 대구교육 연락처 찾기는 공식 플러그인으로 따로 받아 `data/plugins` 에 넣습니다. 다른 HTML 플러그인도 같은 폴더에 넣으면 메뉴가 추가됩니다. PDF 페이지 순서·합치기·서명 등 편집은 [Tiny PDF Editor](https://github.com/soonpyopark/Tiny-PDF-Editor/releases) 를 사용합니다. 런처에는 [출장 경로 찾기(Path Finder)](https://pathfinder-eight-pearl.vercel.app/) 기본 바로가기가 포함됩니다.
 
 ## 명령
 
@@ -64,10 +64,10 @@
 
 홈은 **즐겨찾기**, **기본 프로그램**, **사용자 플러그인**으로 나뉜다. 런처 카드는 매크로 & 화면 캡처 바로 왼쪽에 둔다. 별표한 메뉴 카드는 원래 칸에서 빠져 즐겨찾기 칸에 현재 메뉴 순서로 옮겨지고, 각 칸은 접었다 펼 수 있다. 처음 실행과 메뉴 초기화 때는 플러그인 관리가 즐겨찾기에 들어 있다. 사이드 메뉴는 **기본 프로그램**과 **플러그인**으로 나뉜다. 이미지 자르기 & PDF 저장과 OCR 변환(PDF & 이미지)은 본체에 남아 있다.
 
-배포본에는 공식 플러그인이 들어 있지 않다. 엑셀 파일 병합, 엑셀(Excel) 비교, 한글 파일 병합, PDF 용량 줄이기, PDF 중복페이지 정리와 날짜 계산기 등 공식 도구, All Tools for Work 메뉴는 GitHub Release 의 플러그인 zip 으로 따로 받고, **플러그인 관리**에서 설치하면 `data/plugins/<id>/` 에 들어간다. 공식 화면 원본은 저장소의 `shipped-plugins/<id>/` 에 있다. 개발 실행에서는 처음 한 번만 그 원본을 사용자 플러그인 폴더로 넣는다. 기존 메뉴 id 는 유지한다. Work 의 마크다운 변환은 이 앱의 Movie2GIF id `convert` 와 겹치지 않게 `kordoc-convert` 로 넣고, 일괄 변환은 그 화면의 탭으로 둔다. 홈의 **플러그인 관리**에서 공식 플러그인을 받고 사용자 플러그인을 추가·삭제하며, 개발 안내는 앱 안에서 열어 본문을 복사한다. 다른 사람이나 다른 도구가 만든 플러그인은 아래처럼 넣는다.
+배포본에는 공식 플러그인이 들어 있지 않다. 엑셀 파일 병합, 엑셀(Excel) 비교, 한글 파일 병합, PDF 용량 줄이기, PDF 중복페이지 정리와 날짜 계산기 등 공식 도구, All Tools for Work 메뉴, 대구교육 연락처 찾기는 GitHub Release 의 플러그인 zip 으로 따로 받고, **플러그인 관리**에서 설치하면 `data/plugins/<id>/` 에 들어간다. 공식 화면 원본은 저장소의 `shipped-plugins/<id>/` 에 있다. 개발 실행에서는 처음 한 번만 그 원본을 사용자 플러그인 폴더로 넣는다. 기존 메뉴 id 는 유지한다. Work 의 마크다운 변환은 이 앱의 Movie2GIF id `convert` 와 겹치지 않게 `kordoc-convert` 로 넣고, 일괄 변환은 그 화면의 탭으로 둔다. 홈의 **플러그인 관리**에서 공식 플러그인을 받고 사용자 플러그인을 추가·삭제하며, 개발 안내는 앱 안에서 열어 본문을 복사한다. 다른 사람이나 다른 도구가 만든 플러그인은 아래처럼 넣는다.
 
 1. 홈에서 **플러그인 관리**를 연다.
-2. **공식 플러그인 모두 받기** 또는 각 줄의 **받기**로 공식 플러그인을 설치한다. 인터넷이 없으면 같은 릴리스의 `AllTools_plugin_<id>.zip` 또는 `AllTools_plugins.zip` 을 **zip에서 추가**로 넣는다.
+2. **공식 플러그인 모두 받기** 또는 각 줄의 **바로설치**로 공식 플러그인을 설치한다. 각 줄의 **다운로드**는 zip 만 저장하고, 그 파일이나 릴리스의 `AllTools_plugin_<id>.zip`·`AllTools_plugins.zip` 은 **zip에서 추가**로 넣는다.
 3. **폴더에서 추가**, **zip에서 추가**, **템플릿으로 만들기**로 다른 플러그인을 넣는다. 사용자 플러그인 폴더에 zip 을 넣어도 설치된다. React 플러그인은 `plugin.json` 과 화면 `.jsx` 가 있어야 하고, HTML 플러그인은 `plugin.json` 과 `index.html` 이 있어야 한다. 폴더 이름은 영문 소문자·숫자·하이픈이다. 새 플러그인 id 는 `개발자이름-기능이름` 형식을 권장한다. 같은 id 가 이미 있으면 이름과 author 가 같을 때만 바꿀지 묻고, 다르면 설치를 멈춘다.
 4. 메뉴가 바로 갱신된다. 필요하면 **다시 읽기**를 누른다.
 

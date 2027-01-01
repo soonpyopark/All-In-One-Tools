@@ -1,7 +1,8 @@
 /**
  * 플러그인 목록·관리·호출 API.
  */
-import { clipboard } from 'electron';
+import { BrowserWindow, clipboard, dialog } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { ApiError, defineApi } from '../api/registry.js';
 import {
   createUserPlugin,
@@ -13,11 +14,16 @@ import {
 } from '../plugins/pluginCatalog.js';
 import { prepareUserReactPlugin } from '../plugins/compileReactPlugin.js';
 import {
+  fetchOfficialPluginZip,
   installAllOfficialPlugins,
   installOfficialPlugin,
   listOfficialPlugins,
 } from '../plugins/pluginDownload.js';
 import { invokePluginApi, listPlugins, openPluginsFolder } from '../plugins/pluginHost.js';
+
+function parentWindow() {
+  return BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || undefined;
+}
 
 function asApiError(err, status = 400) {
   if (err instanceof ApiError) return err;
@@ -50,6 +56,22 @@ export function register() {
       return await installOfficialPlugin(typeof body?.id === 'string' ? body.id : '', {
         overwrite: body?.overwrite === true,
       });
+    } catch (err) {
+      throw asApiError(err);
+    }
+  });
+
+  defineApi('plugins.downloadOfficial', async (body) => {
+    try {
+      const { fileName, data } = await fetchOfficialPluginZip(typeof body?.id === 'string' ? body.id : '');
+      const result = await dialog.showSaveDialog(parentWindow() ?? undefined, {
+        title: '공식 플러그인 다운로드',
+        defaultPath: fileName,
+        filters: [{ name: '플러그인 zip', extensions: ['zip'] }],
+      });
+      if (result.canceled || !result.filePath) return { canceled: true };
+      await writeFile(result.filePath, data);
+      return { canceled: false, filePath: result.filePath };
     } catch (err) {
       throw asApiError(err);
     }

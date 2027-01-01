@@ -150,19 +150,32 @@ export async function listOfficialPlugins() {
 }
 
 /**
+ * 공식 플러그인 zip 을 받아 확인 값을 검사한다.
  * @param {string} pluginId
- * @param {{ overwrite?: boolean }} [options]
  */
-export async function installOfficialPlugin(pluginId, options = {}) {
+export async function fetchOfficialPluginZip(pluginId) {
   const id = String(pluginId ?? '').trim();
   const { catalog, source } = await loadOfficialPluginCatalog();
   const plugin = catalog.plugins.find((item) => item.id === id);
   if (!plugin) throw new Error('공식 플러그인 목록에 없습니다.');
-  if (!pluginAvailable(plugin)) throw new Error('이 컴퓨터에서는 이 공식 플러그인을 설치할 수 없습니다.');
+  if (!pluginAvailable(plugin)) throw new Error('이 컴퓨터에서는 이 공식 플러그인을 받을 수 없습니다.');
   const data = await readOfficialFile(plugin.file, source);
   assertSha256(data, plugin.sha256);
+  return {
+    plugin,
+    data,
+    fileName: path.basename(plugin.file),
+  };
+}
+
+/**
+ * @param {string} pluginId
+ * @param {{ overwrite?: boolean }} [options]
+ */
+export async function installOfficialPlugin(pluginId, options = {}) {
+  const { data, fileName } = await fetchOfficialPluginZip(pluginId);
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alltools-official-plugin-'));
-  const zipPath = path.join(tempDir, path.basename(plugin.file));
+  const zipPath = path.join(tempDir, fileName);
   try {
     fs.writeFileSync(zipPath, data);
     return installUserPluginZip(zipPath, { overwrite: options.overwrite === true });

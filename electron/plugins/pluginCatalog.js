@@ -59,6 +59,7 @@ export const SHIPPED_USER_PLUGIN_IDS = Object.freeze([
   'lint',
   'redact',
   'seal',
+  'daniel-daegu-education-contacts',
 ]);
 
 const SHIPPED_USER_PLUGIN_SET = new Set(SHIPPED_USER_PLUGIN_IDS);
