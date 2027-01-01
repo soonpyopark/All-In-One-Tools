@@ -207,9 +207,9 @@ export default function DaeguContactsPage() {
   }
 
   return (
-    <div className="dge-page dge-page-fill px-6 py-6">
-      <div className="dge-page-body mx-auto w-full max-w-7xl">
-        <header className="flex shrink-0 flex-wrap items-end justify-between gap-4">
+    <div className="dge-page h-full overflow-auto px-6 py-6">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+        <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-xl text-white shadow-sm">☎️</div>
             <div>
@@ -226,11 +226,10 @@ export default function DaeguContactsPage() {
           </div>
         </header>
 
-        {status ? <p className="m-0 shrink-0 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{status}</p> : null}
+        {status ? <p className="m-0 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{status}</p> : null}
 
         {page === 'search' ? (
-          <div className="dge-page-scroll">
-            <div className="flex flex-col gap-5">
+          <>
             <Card>
               <form
                 className="flex flex-wrap items-center gap-2"
@@ -345,11 +344,9 @@ export default function DaeguContactsPage() {
                 )}
               </Card>
             </div>
-            </div>
-          </div>
+          </>
         ) : (
           <Card
-            className="dge-settings-card"
             title="기관 목록 관리"
             description={data.hostReady ? '기본 기관, 표시 순서, 업무분장 주소를 바꿉니다. 주소는 https 만 저장합니다.' : '이 앱에서는 기관 목록을 볼 수만 있습니다. 주소 저장과 연락처 갱신은 앱을 업데이트한 뒤 사용할 수 있습니다.'}
             actions={<span className="text-xs text-slate-500">{formatCount(sources.length)}개 기관</span>}
@@ -361,7 +358,7 @@ export default function DaeguContactsPage() {
               <span>주소</span>
               <span>최종 갱신</span>
             </div>
-            <div className="dge-settings-list space-y-2 pr-1">
+            <div className="space-y-2">
               {sources.map((source) => (
                 <div
                   key={source.id}
@@ -382,7 +379,7 @@ export default function DaeguContactsPage() {
                 </div>
               ))}
             </div>
-            <div className="dge-settings-actions mt-4 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm">
+            <div className="mt-4 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm">
               <button
                 type="button"
                 className={btnClass}
