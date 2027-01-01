@@ -3,9 +3,12 @@
  * Electron 없이 목록만 확인할 수 있게 호스트와 분리한다.
  */
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
+
+const require = createRequire(import.meta.url);
 import { getAppContext, statePath } from '../context.js';
 import { materializePluginFolder } from './pluginMaterialize.js';
 
@@ -101,6 +104,92 @@ function sdkDir() {
   return resolveAppFolder(path.join(getAppContext().projectRoot, 'plugin-sdk'));
 }
 
+/** Electron 은 asar 를 가상 경로로 보여 주므로, unpack 된 실제 파일은 original-fs 로 읽는다. */
+function diskFs() {
+  if (process.versions?.electron) {
+    try {
+      return require('original-fs');
+    } catch {
+      return fs;
+    }
+  }
+  return fs;
+}
+
+/** @param {string} filePath */
+function isReadableFile(filePath) {
+  if (!filePath) return false;
+  const disk = diskFs();
+  try {
+    if (disk.existsSync(filePath) && disk.statSync(filePath).isFile()) {
+      disk.accessSync(filePath, disk.constants.R_OK);
+      return true;
+    }
+  } catch {
+    // asar 가상 경로는 original-fs 로 읽지 못할 수 있다.
+  }
+  try {
+    return fs.statSync(filePath).isFile() && fs.readFileSync(filePath).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** @returns {string[]} */
+function listDirNames(dir) {
+  if (!dir) return [];
+  const disk = diskFs();
+  try {
+    if (disk.existsSync(dir)) return disk.readdirSync(dir);
+  } catch {
+    // 실제 폴더 목록을 못 읽으면 Electron fs 로 다시 본다.
+  }
+  try {
+    return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  } catch {
+    return [];
+  }
+}
+
+function unpackedPluginSdkDir() {
+  const resources = process.resourcesPath;
+  if (!resources) return '';
+  const unpacked = path.join(resources, 'app.asar.unpacked', 'plugin-sdk');
+  return diskFs().existsSync(unpacked) ? unpacked : '';
+}
+
+/**
+ * 개발 안내 원본을 찾는다.
+ * 설치본 unpack 과정에서 한글 파일명이 깨져도 실제 md 파일이나 asar 원본을 쓴다.
+ */
+function findPluginGuideSource() {
+  const unpackedSdk = unpackedPluginSdkDir();
+  const named = [
+    unpackedSdk ? path.join(unpackedSdk, PLUGIN_GUIDE_NAME) : '',
+    path.join(getAppContext().projectRoot, 'plugin-sdk', PLUGIN_GUIDE_NAME),
+    path.join(sdkDir(), PLUGIN_GUIDE_NAME),
+  ];
+  for (const candidate of named) {
+    if (isReadableFile(candidate)) return candidate;
+  }
+  for (const dir of [unpackedSdk, sdkDir()]) {
+    const fallback = listDirNames(dir).find((name) => name.toLowerCase().endsWith('.md'));
+    if (!fallback) continue;
+    const candidate = path.join(dir, fallback);
+    if (isReadableFile(candidate)) return candidate;
+  }
+  return '';
+}
+
+/** @param {string} src @param {string} dest */
+function copyGuideFile(src, dest) {
+  try {
+    diskFs().copyFileSync(src, dest);
+  } catch {
+    fs.copyFileSync(src, dest);
+  }
+}
+
 function copyDirIfMissing(from, to) {
   if (!fs.existsSync(from) || fs.existsSync(to)) return;
   fs.cpSync(from, to, { recursive: true });
@@ -111,9 +200,15 @@ export function ensurePluginWorkspace() {
   const root = pluginsDir();
   fs.mkdirSync(root, { recursive: true });
   const sdk = sdkDir();
-  const guideSrc = path.join(sdk, PLUGIN_GUIDE_NAME);
+  const guideSrc = findPluginGuideSource();
   const guideDest = path.join(root, PLUGIN_GUIDE_NAME);
-  if (fs.existsSync(guideSrc)) fs.copyFileSync(guideSrc, guideDest);
+  if (guideSrc) {
+    try {
+      copyGuideFile(guideSrc, guideDest);
+    } catch {
+      // 개발 안내를 복사하지 못해도 플러그인 목록은 연다.
+    }
+  }
   syncPluginTemplate(sdk, root);
   if (getAppContext().isDev) seedShippedUserPlugins(root);
   repairInstalledOfficialPlugins(root);

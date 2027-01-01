@@ -377,6 +377,35 @@ test('zip 경로 탈출은 설치하지 않는다', (t) => {
   assert.throws(() => installUserPluginZip(zipPath), /허용되지 않는 경로/);
 });
 
+test('설치본에서 한글 파일명이 깨진 개발 안내도 읽는다', (t) => {
+  const fakeRoot = mkdtempSync(path.join(tmpdir(), 'alltools-guide-sdk-'));
+  const stateRoot = mkdtempSync(path.join(tmpdir(), 'alltools-guide-state-'));
+  t.after(() => {
+    rmSync(fakeRoot, { recursive: true, force: true });
+    rmSync(stateRoot, { recursive: true, force: true });
+  });
+  const sdk = path.join(fakeRoot, 'plugin-sdk');
+  mkdirSync(path.join(sdk, 'template'), { recursive: true });
+  writeFileSync(
+    path.join(sdk, 'template', 'plugin.json'),
+    JSON.stringify({ id: 'my-name-my-tool', name: '내 도구', version: '1.0.0', apiVersion: 1 }),
+  );
+  writeFileSync(
+    path.join(sdk, `${'\u007f'.repeat(4)}-${'\u007f'.repeat(4)}.md`),
+    '# All In One Tools 플러그인 개발 안내\n\n시작 문구\n',
+  );
+  setAppContext({
+    isDev: false,
+    projectRoot: fakeRoot,
+    distDir: fakeRoot,
+    stateRoot,
+    portable: false,
+  });
+  const guide = readPluginGuide();
+  assert.match(guide.text, /플러그인 개발 안내/);
+  assert.equal(existsSync(path.join(stateRoot, 'plugins', '플러그인-개발안내.md')), true);
+});
+
 test('설치본 shared 는 asar 밖 unpacked 폴더에서 읽는다', (t) => {
   const pkg = JSON.parse(readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
   assert.equal(pkg.build.asarUnpack.includes('shared/**/*'), true);

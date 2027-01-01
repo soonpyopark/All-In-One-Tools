@@ -21,6 +21,7 @@ export default function PluginManagePage({ onReloadPlugins }) {
   const [errors, setErrors] = useState(/** @type {{ id: string, error: string }[]} */ ([]));
   const [userDir, setUserDir] = useState('');
   const [guideText, setGuideText] = useState('');
+  const [guideError, setGuideError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [officialPlugins, setOfficialPlugins] = useState(/** @type {object[]} */ ([]));
@@ -36,8 +37,15 @@ export default function PluginManagePage({ onReloadPlugins }) {
   }, [onReloadPlugins]);
 
   const loadGuide = useCallback(async () => {
-    const result = await api('plugins.readGuide');
-    setGuideText(typeof result?.text === 'string' ? result.text : '');
+    try {
+      const result = await api('plugins.readGuide');
+      const text = typeof result?.text === 'string' ? result.text : '';
+      setGuideText(text);
+      setGuideError(text ? '' : '개발 안내 본문이 비어 있습니다.');
+    } catch (err) {
+      setGuideText('');
+      setGuideError(err instanceof Error ? err.message : '개발 안내를 불러오지 못했습니다.');
+    }
   }, []);
 
   const loadOfficial = useCallback(async () => {
@@ -400,6 +408,8 @@ export default function PluginManagePage({ onReloadPlugins }) {
               <div className="select-text">
                 <PluginGuideMarkdown text={guideText} />
               </div>
+            ) : guideError ? (
+              <p className="m-0 text-sm text-red-600">{guideError}</p>
             ) : (
               <p className="m-0 text-sm text-slate-500">개발 안내를 불러오는 중입니다.</p>
             )}
