@@ -27,7 +27,7 @@
 
 `update:all` 옵션: `--skip-git`(git pull 생략) `--skip-npm` `--skip-ocr`(OCR 모델 upstream 확인 생략) `--skip-majors`(Electron·electron-builder 만 최신화) `--build`. 로그는 `update_all.bat` 실행 시 `.cache/logs/update-all.log` 에 남는다. OCR 모델만 확인하려면 `node scripts/ensure-ocr-models.mjs --update`.
 
-산출물 이름: `AllTools_<YYMMDD_HHMMSS>_<arch>.msi`, `AllTools_portable_<stamp>_<arch>.zip`, `AllTools_<stamp>_<arch>.dmg`. 공식 플러그인은 `plugins.json`, `AllTools_plugin_<id>.zip`, `AllTools_plugins.zip`.
+산출물 이름: `AllTools_<version>_<YYMMDD_HHMMSS>_<arch>.msi`, `AllTools_portable_<version>_<stamp>_<arch>.zip`, `AllTools_<version>_<stamp>_<arch>.dmg`. 공식 플러그인은 `plugins.json`, `AllTools_plugin_<id>.zip`, `AllTools_plugins.zip`.
 
 서버·네트워크 포트가 없다. 화면과 기능 처리는 Electron 내부 통신(IPC)으로만 연결되므로 다른 PC·브라우저에서는 접근할 수 없다. 시작 시 스플래시가 잠깐 보이고, 상단 설정 아이콘 왼쪽의 물음표 아이콘을 눌러도 같은 형태의 정보 창을 연다. 상단 로고와 앱 이름을 누르면 홈으로 이동한다. 기본적으로 창을 닫으면 종료되며, 실행 중에 다시 실행해 여러 개를 동시에 띄울 수 있다. 환경설정에서 「닫으면 트레이로 보내기」를 켜면 창을 닫아도 트레이에 남고, 다시 실행하면 숨겨 둔 창이 다시 열린다. Windows 작업표시줄 아이콘은 `com.alltools.app` AppUserModelID 와 exe 내장 아이콘을 쓰도록 맞춰 두었다(재부팅 후 기본 아이콘으로 풀리는 현상 완화).
 

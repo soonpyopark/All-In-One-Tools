@@ -7,6 +7,8 @@ const tabBtn =
   'rounded-md border px-3 py-1.5 text-sm transition';
 const actionBtn =
   'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-app-accent hover:text-app-accent disabled:opacity-50';
+/** 공식 플러그인 행의 받기 버튼 자리. 설치 뒤에도 같은 높이를 유지한다. */
+const officialActionSlot = 'flex h-9 items-center';
 
 /**
  * 플러그인 목록·추가·삭제와 개발 안내를 앱 안에서 다룬다.
@@ -310,24 +312,26 @@ export default function PluginManagePage({ onReloadPlugins }) {
                     </thead>
                     <tbody>
                       {officialPlugins.map((plugin) => (
-                        <tr key={plugin.id} className="border-b border-slate-100 align-top">
-                          <td className="py-2 pr-3 font-medium text-slate-800">{plugin.name}</td>
-                          <td className="py-2 pr-3 font-mono text-xs text-slate-600">{plugin.id}</td>
-                          <td className="py-2 pr-3 text-slate-600">{plugin.version}</td>
-                          <td className="py-2 pr-3 text-slate-600">{officialStateLabel(plugin)}</td>
-                          <td className="py-2">
-                            {plugin.state === 'missing' || plugin.state === 'update' ? (
-                              <button
-                                type="button"
-                                className={actionBtn}
-                                disabled={busy}
-                                onClick={() => void installOfficial(plugin)}
-                              >
-                                {plugin.state === 'update' ? '업데이트' : '받기'}
-                              </button>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
+                        <tr key={plugin.id} className="border-b border-slate-100 align-middle">
+                          <td className="h-[3.25rem] py-2 pr-3 align-middle font-medium text-slate-800">{plugin.name}</td>
+                          <td className="h-[3.25rem] py-2 pr-3 align-middle font-mono text-xs text-slate-600">{plugin.id}</td>
+                          <td className="h-[3.25rem] py-2 pr-3 align-middle text-slate-600">{plugin.version}</td>
+                          <td className="h-[3.25rem] py-2 pr-3 align-middle text-slate-600">{officialStateLabel(plugin)}</td>
+                          <td className="h-[3.25rem] py-2 align-middle">
+                            <div className={officialActionSlot}>
+                              {plugin.state === 'missing' || plugin.state === 'update' ? (
+                                <button
+                                  type="button"
+                                  className={actionBtn}
+                                  disabled={busy}
+                                  onClick={() => void installOfficial(plugin)}
+                                >
+                                  {plugin.state === 'update' ? '업데이트' : '받기'}
+                                </button>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}

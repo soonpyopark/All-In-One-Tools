@@ -3,8 +3,8 @@
  * npm run build:release  (Windows)
  *
  * One build, one stamp, two artifacts in release/:
- *   AllTools_<YYMMDD_HHMMSS>_<arch>.msi            per-user installer
- *   AllTools_portable_<YYMMDD_HHMMSS>_<arch>.zip   unzip-and-run (data beside the exe)
+ *   AllTools_<version>_<YYMMDD_HHMMSS>_<arch>.msi            per-user installer
+ *   AllTools_portable_<version>_<YYMMDD_HHMMSS>_<arch>.zip   unzip-and-run (data beside the exe)
  *
  * Needs WiX CLI 4+ (winget install WiXToolset.WiXCLI; wix extension add -g WixToolset.UI.wixext).
  */

@@ -27,12 +27,12 @@ export const STAGING_DIR = path.isAbsolute(stagingName)
 export { APP_FILE_NAME, APP_GIT_TAG, APP_NAME, APP_USER_MODEL_ID, APP_VERSION, formatBuildTimestamp };
 
 /**
- * Artifact name suffix: `_YYMMDD_HHMMSS_<arch>` (e.g. `_261029_153000_arm64`).
+ * Artifact name suffix: `_<version>_YYMMDD_HHMMSS_<arch>` (e.g. `_1.0.3.7_261029_153000_arm64`).
  * @param {string} stamp
  * @param {string} arch
  */
 export function artifactSuffix(stamp, arch) {
-  return `_${stamp}_${arch}`;
+  return `_${APP_VERSION}_${stamp}_${arch}`;
 }
 
 /**

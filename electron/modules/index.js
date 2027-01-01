@@ -10,6 +10,7 @@ import * as cleanup from './cleanup.js';
 import * as clock from './clock.js';
 import * as convert from './convert.js';
 import * as dashcam from './dashcam.js';
+import * as dgeContacts from './dgeContacts.js';
 import * as docNumber from './docNumber.js';
 import * as excelCompare from './excelCompare.js';
 import * as excelMerge from './excelMerge.js';
@@ -44,6 +45,7 @@ const MODULES = [
   hwpMerge,
   dashcam,
   plugins,
+  dgeContacts,
   neisPermission,
   reportMerge,
   docNumber,

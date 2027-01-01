@@ -18,9 +18,10 @@
 
 /**
  * 산출물 이름:
- *   AllTools_261120_004224_x64.msi
- *   AllTools_portable_261120_004224_x64.zip
- *   AllTools_261120_004224_arm64.dmg
+ *   AllTools_1.0.3.7_261120_004224_x64.msi
+ *   AllTools_portable_1.0.3.7_261120_004224_x64.zip
+ *   AllTools_1.0.3.7_261120_004224_arm64.dmg
+ * 이전 이름처럼 버전 없이 스탬프만 있는 파일도 스탬프를 읽는다.
  */
 const BUILD_STAMP_IN_NAME = /[_-](\d{6}_\d{6})(?=[_.])/;
 const PORTABLE_ZIP_MARK = /[_-]portable[_-]/;
